@@ -60,7 +60,9 @@ function doPost(e) {
     const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const f = API_[d.aksi];
     if (!f) throw new Error('Aksi tidak dikenal: ' + d.aksi);
+    const w = Date.now();
     hasil = { ok: true, data: f(d) };
+    if (d.aksi === 'adminData') jejak_('adminData: total ' + (Date.now() - w) + ' ms');
   } catch (err) {
     hasil = { ok: false, galat: String((err && err.message) || err) };
   }
@@ -570,12 +572,16 @@ function gantiPin(d) {
 
 function adminData(d) {
   const a = admin_(d);
+  const w0 = Date.now(), lap = n => jejak_('adminData: ' + n + ' ' + (Date.now() - w0) + ' ms');
   const b = bank_();
+  lap('bank');
   const peserta = baca_('Peserta');
+  lap('peserta');
   const sesi = semuaSesi_().map(s => {
     const ps = peserta.filter(p => p.KodeSesi === s.kode);
     return Object.assign({}, s, { peserta: ps.length, selesaiPeserta: ps.filter(p => p.Status === 'Selesai').length });
   }).sort((x, y) => (y.dibuat || 0) - (x.dibuat || 0));
+  lap('sesi');
   const tes = b.tes.map(t => {
     const subs = b.subtes.filter(s => s.tes === t.kode).map(s => {
       const q = soal_(s.kode);
@@ -596,18 +602,18 @@ function adminData(d) {
     const siap = t.aktif && subs.length && subs.every(s => !s.peringatan.length);
     return Object.assign({}, t, { subtes: subs, siap: !!siap });
   });
-  jejak_('adminData: bank & sesi siap');
+  lap('soal per subtes');
   const db = dbTaruna_();
+  lap('database taruna');
   const ring = { jumlah: 0, tingkat: [], prodi: [], sumber: prop_('DB_SHEET_ID') ? 'Spreadsheet Reservasi Konseling' : 'Lembar lokal' };
   if (db) {
     ring.jumlah = db.length;
     ring.tingkat = unik_(db.map(r => String(r.tingkat))).filter(x => x !== '0').sort();
     ring.prodi = unik_(db.map(r => r.prodi)).sort();
   }
-  jejak_('adminData: mengirim jawaban');
   return {
     psikolog: a.k, sesi: sesi, tes: tes, kategori: KATEGORI_TES, db: ring,
-    urlSheet: ss_().getUrl(), versi: VERSI, jenisAsesmen: JENIS_ASESMEN, aspek: aspek_(), rekomendasi: REKOMENDASI,
+    urlSheet: ss_().getUrl(), versi: VERSI, jenisAsesmen: JENIS_ASESMEN, aspek: (lap('url'), aspek_()), rekomendasi: (lap('aspek'), REKOMENDASI),
   };
 }
 
@@ -1017,9 +1023,30 @@ function soal_(kodeSubtes) {
 
 // Soal tanpa kunci & pemetaan skala (kecuali soal contoh).
 function soalPublik_(q, denganKunci) {
-  const o = { no: q.no, teks: q.teks, gambar: q.gambar, opsi: q.opsi };
+  const o = {
+    no: q.no, teks: q.teks, gambar: isiGambar_(q.gambar),
+    opsi: q.opsi.map(x => (/^img:drv:/.test(x.t) ? { h: x.h, t: 'img:' + isiGambar_(x.t.slice(4)) } : x)),
+  };
   if (denganKunci) o.kunci = q.kunci;
   return o;
+}
+
+// "drv:<id>" -> data:image/...;base64 (disimpan di cache 6 jam per gambar). Selain itu dikembalikan apa adanya.
+function isiGambar_(g) {
+  const m = /^drv:([A-Za-z0-9_-]+)$/.exec(String(g || ''));
+  if (!m) return g;
+  const kunci = 'IMG:' + m[1], c = cache_();
+  const ada = c.get(kunci);
+  if (ada) return ada;
+  try {
+    const b = DriveApp.getFileById(m[1]).getBlob();
+    const u = 'data:' + (b.getContentType() || 'image/png') + ';base64,' + Utilities.base64Encode(b.getBytes());
+    if (u.length < 95000) c.put(kunci, u, 21600);
+    return u;
+  } catch (e) {
+    jejak_('gambar ' + m[1] + ' gagal: ' + e.message);
+    return '';
+  }
 }
 
 // ID/URL Google Drive -> URL gambar langsung. Berkas harus dibagikan "Siapa saja yang memiliki link".
@@ -1028,8 +1055,10 @@ function urlGambar_(s) {
   if (!t) return '';
   if (/^file:/i.test(t)) {
     if (prop_('GAMBAR_URL_DASAR')) return prop_('GAMBAR_URL_DASAR') + encodeURIComponent(t.slice(5).trim());
+    // Gambar dari folder privat GAMBAR_FOLDER_ID: ditandai "drv:<id>", lalu dikirim sebagai data gambar
+    // (base64) hanya kepada taruna yang sudah login, sehingga folder tidak perlu dibagikan.
     const id = petaGambar_()[t.slice(5).trim()];
-    return id ? 'https://lh3.googleusercontent.com/d/' + id : '';
+    return id ? 'drv:' + id : '';
   }
   const m = t.match(/(?:\/d\/|id=|^drive:)([A-Za-z0-9_-]{20,})/) || t.match(/^([A-Za-z0-9_-]{25,})$/);
   if (m) return 'https://lh3.googleusercontent.com/d/' + m[1];

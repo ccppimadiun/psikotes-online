@@ -274,9 +274,17 @@ function imporBank(d) {
 }
 
 // Gambar soal "file:nama.png" dicari di folder Drive (properti GAMBAR_FOLDER_ID, termasuk subfolder).
+const NAMA_FOLDER_GAMBAR = 'Psikotes Online - Gambar Soal';
 function petaGambar_() {
-  const id = prop_('GAMBAR_FOLDER_ID');
-  if (!id || typeof DriveApp === 'undefined') return {};
+  if (typeof DriveApp === 'undefined') return {};
+  let id = prop_('GAMBAR_FOLDER_ID');
+  if (!id) {
+    // Tanpa properti: cari folder bernama NAMA_FOLDER_GAMBAR di Drive pemilik skrip, lalu ingat ID-nya.
+    const it = DriveApp.getFoldersByName(NAMA_FOLDER_GAMBAR);
+    if (!it.hasNext()) return {};
+    id = it.next().getId();
+    PropertiesService.getScriptProperties().setProperty('GAMBAR_FOLDER_ID', id);
+  }
   const kunci = 'GAMBAR:' + versiBank_();
   const c = cacheAmbil_(kunci);
   if (c) return c;
