@@ -598,7 +598,7 @@
       for (const f of daftar) {
         if (f.size > 4 * 1024 * 1024) throw new Error(f.name + ' lebih dari 4 MB.');
         const data = await baca(f);
-        if (ukuran + data.length > 6 * 1024 * 1024) await kirim();
+        if (kelompok.length >= 25 || ukuran + data.length > 6 * 1024 * 1024) await kirim();
         kelompok.push({ nama: f.name, tipe: f.type || 'image/png', data: data });
         ukuran += data.length;
       }
