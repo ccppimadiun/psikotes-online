@@ -1000,11 +1000,14 @@ function aturan_(s) {
   return o;
 }
 
+let soalMemo_ = null;
 function soal_(kodeSubtes) {
   const kunci = 'SOAL:' + versiBank_() + ':' + kodeSubtes;
   const c = cacheAmbil_(kunci);
   if (c) return c;
-  let semua = cacheAmbil_('SOALSEMUA:' + versiBank_());
+  // Dibaca sekali per eksekusi; semua subtes (termasuk yang belum punya soal) disimpan ke cache
+  // agar subtes kosong tidak memicu pembacaan ulang lembar Soal.
+  let semua = soalMemo_;
   if (!semua) {
     semua = {};
     baca_('Soal').filter(r => r.KodeSubtes).forEach(r => {
@@ -1016,7 +1019,9 @@ function soal_(kodeSubtes) {
         kunci: String(r.Kunci || '').trim(), skala: String(r.Skala || '').trim(), skalaK: String(r.SkalaKurang || '').trim(),
       });
     });
-    Object.keys(semua).forEach(k => cacheSimpan_('SOAL:' + versiBank_() + ':' + k, semua[k], 3600));
+    const kode = unik_(Object.keys(semua).concat(bank_().subtes.map(x => x.kode)));
+    kode.forEach(k => cacheSimpan_('SOAL:' + versiBank_() + ':' + k, semua[k] || [], 3600));
+    soalMemo_ = semua;
   }
   return semua[kodeSubtes] || [];
 }
