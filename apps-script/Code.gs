@@ -1007,7 +1007,7 @@ function soal_(kodeSubtes) {
   if (c) return c;
   // Dibaca sekali per eksekusi; semua subtes (termasuk yang belum punya soal) disimpan ke cache
   // agar subtes kosong tidak memicu pembacaan ulang lembar Soal.
-  let semua = soalMemo_;
+  let semua = soalMemo_ && soalMemo_.v === versiBank_() ? soalMemo_.d : null;
   if (!semua) {
     semua = {};
     baca_('Soal').filter(r => r.KodeSubtes).forEach(r => {
@@ -1021,7 +1021,7 @@ function soal_(kodeSubtes) {
     });
     const kode = unik_(Object.keys(semua).concat(bank_().subtes.map(x => x.kode)));
     kode.forEach(k => cacheSimpan_('SOAL:' + versiBank_() + ':' + k, semua[k] || [], 3600));
-    soalMemo_ = semua;
+    soalMemo_ = { v: versiBank_(), d: semua };
   }
   return semua[kodeSubtes] || [];
 }

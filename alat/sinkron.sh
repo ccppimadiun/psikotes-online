@@ -37,7 +37,7 @@ if [ -n "${DEPLOYMENT_ID:-}" ] && [ -f .clasp.json ] && [ -n "$sekarang" ] && [ 
   DATA_UJI="$DATA_UJI" PORT=8797 node uji-lokal/server.js >"$LOG.server" 2>&1 &
   SRV=$!
   sleep 3
-  if PORT=8797 node uji-lokal/uji-api.js >>"$LOG" 2>&1; then
+  if PORT=8797 node uji-lokal/uji-api.js >>"$LOG" 2>&1 && PORT=8797 node uji-lokal/uji-fitur.js >>"$LOG" 2>&1; then
     kill "$SRV" 2>/dev/null
     U=(); [ -n "${CLASP_USER:-}" ] && U=(--user "$CLASP_USER")
     if clasp "${U[@]}" push --force >>"$LOG" 2>&1 &&

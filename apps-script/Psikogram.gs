@@ -277,9 +277,9 @@ function imporBank(d) {
 const NAMA_FOLDER_GAMBAR = 'Psikotes Online - Gambar Soal';
 let petaGambarMemo_ = null;
 function petaGambar_() {
-  if (petaGambarMemo_) return petaGambarMemo_;
+  if (petaGambarMemo_ && petaGambarMemo_.v === versiBank_()) return petaGambarMemo_.d;
   const hasil = petaGambarBaca_();
-  petaGambarMemo_ = hasil;
+  petaGambarMemo_ = { v: versiBank_(), d: hasil };
   return hasil;
 }
 function petaGambarBaca_() {
