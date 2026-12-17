@@ -130,9 +130,10 @@ menjalankan uji simulator di GitHub setiap ada push.
 Bahan Word/PDF/Excel sudah dikonversi menjadi satu berkas impor oleh `bank-soal/konversi_bahan.py`. Folder ini
 hanya ada di komputer Anda dan tidak ikut repositori, karena berisi soal, kunci, dan norma berhak cipta.
 
-1. Unggah semua isi `bank-soal/gambar/` (135 gambar soal IST-FA, IST-WU, dan CFIT) ke **satu folder Google Drive**
-   milik akun pemilik Apps Script. Jangan bagikan folder itu ke publik. Isi properti `GAMBAR_FOLDER_ID` dengan ID
-   folder tersebut.
+1. Unggah semua isi `bank-soal/gambar/` (135 gambar soal IST-FA, IST-WU, dan CFIT) ke folder Google Drive bernama
+   **Psikotes Online - Gambar Soal** milik akun pemilik Apps Script. Server menemukan folder itu sendiri dan mengisi
+   `GAMBAR_FOLDER_ID` (atau isi properti itu dengan ID folder lain). **Jangan bagikan folder ini**: gambar dikirim
+   server sebagai data gambar hanya kepada taruna yang sudah login, sehingga berkasnya tetap privat.
 2. Di dasbor, buka **Bank soal → Impor bank soal dari Excel** lalu pilih `bank-soal/bank-ppi.xlsx`. Tes dengan kode
    yang sama akan diganti seluruhnya, sehingga impor ulang aman.
 3. Telaah sebelum dipakai: buka beberapa soal tiap subtes, periksa durasi di lembar `Subtes`, lalu ubah `Aktif`
