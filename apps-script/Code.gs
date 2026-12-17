@@ -1093,7 +1093,8 @@ function nilaiDbTaruna_() {
       r = Sheets.Spreadsheets.Values.get(id, "'" + nama.replace(/'/g, "''") + "'", { valueRenderOption: 'FORMATTED_VALUE' });
     } catch (e) {
       const p = String(e.message || e);
-      if (/permission|izin|403/i.test(p)) throw new Error('Akun Apps Script belum punya akses ke spreadsheet Reservasi Konseling (DB_SHEET_ID). Bagikan spreadsheet itu ke akun pemilik skrip ini.');
+      jejak_('db: galat Sheets API: ' + p.slice(0, 300));
+      if (/does not have permission|caller does not have|tidak memiliki izin/i.test(p)) throw new Error('Akun Apps Script belum punya akses ke spreadsheet Reservasi Konseling (DB_SHEET_ID). Bagikan spreadsheet itu ke akun pemilik skrip ini.');
       if (/unable to parse range|not found|404/i.test(p)) throw new Error('Lembar "' + nama + '" atau spreadsheet DB_SHEET_ID tidak ditemukan. Periksa ID dan nama lembarnya.');
       throw e;
     }
