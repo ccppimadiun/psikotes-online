@@ -77,7 +77,7 @@ const API_ = {
   eksporSheet: eksporSheet, bersihkanCache: bersihkanCache, gantiPin: gantiPin,
   layarSesi: layarSesi, layarPeserta: layarPeserta,
   riwayatTaruna: riwayatTaruna, simpanPsikogram: simpanPsikogram, imporPsikogram: imporPsikogram,
-  rekapPsikogram: rekapPsikogram, cariTarunaAdmin: cariTarunaAdmin, imporBank: imporBank,
+  rekapPsikogram: rekapPsikogram, cariTarunaAdmin: cariTarunaAdmin, imporBank: imporBank, diagnosa: diagnosa,
 };
 
 function json_(o) {
@@ -596,6 +596,7 @@ function adminData(d) {
     const siap = t.aktif && subs.length && subs.every(s => !s.peringatan.length);
     return Object.assign({}, t, { subtes: subs, siap: !!siap });
   });
+  jejak_('adminData: bank & sesi siap');
   const db = dbTaruna_();
   const ring = { jumlah: 0, tingkat: [], prodi: [], sumber: prop_('DB_SHEET_ID') ? 'Spreadsheet Reservasi Konseling' : 'Lembar lokal' };
   if (db) {
@@ -603,6 +604,7 @@ function adminData(d) {
     ring.tingkat = unik_(db.map(r => String(r.tingkat))).filter(x => x !== '0').sort();
     ring.prodi = unik_(db.map(r => r.prodi)).sort();
   }
+  jejak_('adminData: mengirim jawaban');
   return {
     psikolog: a.k, sesi: sesi, tes: tes, kategori: KATEGORI_TES, db: ring,
     urlSheet: ss_().getUrl(), versi: VERSI, jenisAsesmen: JENIS_ASESMEN, aspek: aspek_(), rekomendasi: REKOMENDASI,
@@ -1053,18 +1055,31 @@ function dbTaruna_() {
   const c = cacheAmbil_('DB');
   if (c) return c;
   const id = prop_('DB_SHEET_ID');
+  jejak_('db: buka ' + (id ? 'spreadsheet reservasi' : 'lembar lokal'));
   const book = id ? SpreadsheetApp.openById(id) : ss_();
   const sh = book.getSheetByName(prop_('NAMA_LEMBAR_DATABASE') || LEMBAR_DATABASE);
-  if (!sh || sh.getLastRow() < 2) return null;
-  const v = sh.getDataRange().getDisplayValues();
-  for (let i = 0; i < Math.min(10, v.length); i++) {
-    const m = petaKolom_(v[i]);
+  if (!sh) { jejak_('db: lembar tidak ditemukan'); return null; }
+  const nBaris = sh.getLastRow(), nKolom = sh.getLastColumn();
+  jejak_('db: ukuran ' + nBaris + ' x ' + nKolom);
+  if (nBaris < 2 || nKolom < 1) return null;
+  // Baca 10 baris teratas untuk mencari judul kolom, lalu hanya kolom yang dipakai (hemat memori & waktu).
+  const atas = sh.getRange(1, 1, Math.min(10, nBaris), nKolom).getDisplayValues();
+  for (let i = 0; i < atas.length; i++) {
+    const m = petaKolom_(atas[i]);
     if (m.nama < 0 || m.nit < 0) continue;
+    const kunci = Object.keys(m).filter(k => m[k] >= 0);
+    const jumlah = nBaris - (i + 1);
+    if (jumlah < 1) return [];
+    const kolom = {};
+    kunci.forEach(k => {
+      kolom[k] = sh.getRange(i + 2, m[k] + 1, jumlah, 1).getDisplayValues();
+    });
+    jejak_('db: terbaca ' + jumlah + ' baris, kolom ' + kunci.join(','));
     const rows = [];
-    for (let j = i + 1; j < v.length; j++) {
-      const g = key => (m[key] >= 0 ? String(v[j][m[key]]).trim() : '');
+    for (let j = 0; j < jumlah; j++) {
+      const g = key => (kolom[key] ? String(kolom[key][j][0]).trim() : '');
       if (!g('nama') || !g('nit')) continue;
-      if (m.status >= 0 && !/^aktif/i.test(g('status'))) continue;
+      if (kolom.status && !/^aktif/i.test(g('status'))) continue;
       const tahun = tahunAngkatan_(g('angkatan'), g('nit'));
       rows.push({
         nit: g('nit'), nama: g('nama'), prodi: g('prodi') || '-', kelas: g('kelas'), jk: normJk_(g('jk')),
@@ -1072,10 +1087,26 @@ function dbTaruna_() {
         angkatan: g('angkatan') || (tahun ? labelAngkatan_(tahun) : ''), usia: usiaDari_(g('ttl')),
       });
     }
-    cacheSimpan_('DB', rows, 600);
+    jejak_('db: ' + rows.length + ' taruna aktif');
+    try { cacheSimpan_('DB', rows, 600); } catch (e) { jejak_('db: cache gagal ' + e.message); }
+    jejak_('db: selesai');
     return rows;
   }
+  jejak_('db: judul kolom NIT/Nama tidak ditemukan');
   return null;
+}
+
+// Catatan langkah terakhir di server (untuk mendiagnosis kegagalan yang tidak sempat membalas).
+function jejak_(teks) {
+  try {
+    const c = cache_(), lama = c.get('JEJAK') || '';
+    const baris = (lama ? lama.split('\n') : []).concat(Utilities.formatDate(new Date(), 'Asia/Jakarta', 'HH:mm:ss') + ' ' + teks);
+    c.put('JEJAK', baris.slice(-40).join('\n'), 21600);
+  } catch (e) { /* abaikan */ }
+}
+function diagnosa(d) {
+  admin_(d);
+  return { jejak: (cache_().get('JEJAK') || '').split('\n').filter(Boolean) };
 }
 
 // Tahun masuk dari kolom Angkatan ("2024", "XI", "Angkatan XI") atau dari 2 digit awal NIT (2420011 -> 2024).
