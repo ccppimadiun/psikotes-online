@@ -137,6 +137,55 @@ async function kerjakan(t, jawab) {
     cek(lg.log.filter(e => e.j === 'pindah-tab').length >= 1, 'catatan kejadian tersimpan ke lembar saat subtes selesai');
     void m3;
   }
+
+  const tambahFile = path.join(__dirname, '..', 'bank-soal', 'bank-tambahan.json');
+  if (fs.existsSync(tambahFile)) {
+    console.log('5. Bank tambahan: WPT, 16PF, DISC, CBI');
+    const bank = JSON.parse(fs.readFileSync(tambahFile, 'utf8'));
+    const r = await api('imporBank', { t: T, data: bank });
+    cek(r.tes === 4 && r.soal === bank.Soal.length, 'impor: ' + r.tes + ' tes, ' + r.soal + ' butir, ' + r.norma + ' norma');
+    data = await api('adminData', { t: T });
+    const kode4 = ['WPT', '16PF', 'DISC', 'CBI'];
+    const siap = data.tes.filter(t => kode4.indexOf(t.kode) >= 0 && t.siap).map(t => t.kode);
+    cek(siap.length === 4, 'tes siap dipakai: ' + siap.join(', ') + ' ' + JSON.stringify(data.tes.filter(t => kode4.indexOf(t.kode) >= 0 && !t.siap).map(t => [t.kode, t.subtes.map(s => s.peringatan)])));
+    cek(data.tes.some(t => t.kode === 'IST' && t.siap), 'tes lain (IST) tetap ada setelah impor tambahan');
+    const s4 = await api('simpanSesi', { t: T, sesi: { nama: 'Bank tambahan', baterai: kode4, token: 'TMB001' } });
+    const soal = {};
+    bank.Soal.forEach(q => { (soal[q.KodeSubtes] = soal[q.KodeSubtes] || []).push(q); });
+    let gambarWpt = false;
+    await kerjakan({ masuk: { nit: '241003', token: 'TMB001', perangkat: 'd1' } }, (u, d) => {
+      const j = {};
+      if (u.kode === 'WPT-1') {
+        gambarWpt = /WPT-1\.png$/.test(d.soal[0].gambar);
+        // 10 butir pertama benar memakai alternatif jawaban terakhir (mis. "No", "1/8").
+        (soal[u.kode]).slice(0, 10).forEach(q => { const a = String(q.Kunci).split('|'); j[q.No] = a[a.length - 1]; });
+        j[11] = 'salah';
+      } else if (u.kode === 'DISC-1') soal[u.kode].forEach(q => { j[q.No] = { m: 'A', l: 'B' }; });
+      else soal[u.kode].forEach(q => { j[q.No] = 'A'; });
+      return j;
+    });
+    cek(gambarWpt, 'soal WPT tampil sebagai gambar');
+    const h = await api('detailPeserta', { t: T, kodeSesi: s4.kode, nit: '241003' });
+    const ambil = (tes, sk) => ((h.tes.find(t => t.kode === tes) || { skala: [] }).skala.find(x => x.skala === sk) || {});
+    const nrm = (tes, sk, kel, v) => (bank.Norma.find(n => n.KodeTes === tes && n.Skala === sk && n.Kelompok === kel && v >= n.Min && v <= n.Max) || {}).Nilai;
+    const iq = ambil('WPT', 'IQ');
+    cek(ambil('WPT', 'TOTAL').mentah === 10 || ambil('WPT', 'WPT-1').mentah === 10, 'WPT: 10 benar (termasuk pecahan & ya/tidak)');
+    cek(iq.nilai === nrm('WPT', 'IQ', '', 10) && iq.kategori, 'WPT RS 10 → IQ ' + iq.nilai + ' (' + iq.kategori + ')');
+    const bobotA = sk => soal['16PF-1'].filter(q => q.Skala === sk).reduce((a, q) => a + Number((String(q.Kunci).match(/A=(\d)/) || [0, 0])[1]), 0);
+    const kel = h.peserta.jk === 'P' || /perempuan/i.test(h.peserta.jk) ? 'Perempuan' : 'Laki-laki';
+    const fa = ambil('16PF', 'A');
+    cek(fa.mentah === bobotA('A') && fa.nilai === nrm('16PF', 'A', kel, fa.mentah), '16PF faktor A RW ' + fa.mentah + ' → sten ' + fa.nilai + ' (' + kel + ')');
+    cek(ambil('16PF', 'MD').mentah === bobotA('MD'), '16PF MD RW ' + ambil('16PF', 'MD').mentah);
+    const hit = (pos, sisi) => soal['DISC-1'].reduce((o, q) => { const m = (sisi === 'm' ? q.Skala : q.SkalaKurang).split('|').find(x => x[0] === pos); const k = m && m.split('=')[1]; if (k && k !== '*') o[k] = (o[k] || 0) + 1; return o; }, {});
+    const hm = hit('A', 'm'), hl = hit('B', 'l');
+    const dD = ambil('DISC', 'C_D');
+    cek(ambil('DISC', 'M_D').mentah === (hm.D || 0) && ambil('DISC', 'L_I').mentah === (hl.I || 0), 'DISC most/least dihitung per huruf (M_D ' + (hm.D || 0) + ', L_I ' + (hl.I || 0) + ')');
+    cek(dD.mentah === (hm.D || 0) - (hl.D || 0) && dD.nilai === nrm('DISC', 'C_D', '', dD.mentah), 'DISC change D ' + dD.mentah + ' → grafik ' + dD.nilai);
+    const cbiA = sk => soal['CBI-1'].filter(q => q.Skala === sk && /^A=1/.test(q.Kunci)).length;
+    const dp = ambil('CBI', 'Dp'), all = ambil('CBI', 'ALL');
+    cek(dp.mentah === cbiA('Dp') && dp.kategori === nrm('CBI', 'Dp', '', dp.mentah), 'CBI Dp ' + dp.mentah + ' → ' + dp.kategori);
+    cek(all.mentah === ['Dp', 'Ag', 'Sa', 'Hn', 'Ca', 'Sh', 'Gi'].reduce((a, k) => a + cbiA(k), 0) && all.kategori, 'CBI overall ' + all.mentah + ' → ' + all.kategori);
+  }
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');
   process.exit(gagal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

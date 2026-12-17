@@ -413,13 +413,19 @@ function nilaiIsian_(kunci, jawab) {
     const i = x.lastIndexOf('=');
     const kata = i > 0 && /^\s*\d+([.,]\d+)?\s*$/.test(x.slice(i + 1)) ? x.slice(0, i) : x;
     const nilai = kata === x ? 1 : Number(x.slice(i + 1).replace(',', '.'));
-    if (normIsian_(kata) === a) terbaik = Math.max(terbaik, nilai);
+    const b = normIsian_(kata);
+    const sama = b === a || (/^-?[\d.]+$/.test(a) && /^-?[\d.]+$/.test(b) && Math.abs(Number(a) - Number(b)) <= 1e-4 + 1e-4 * Math.abs(Number(b)));
+    if (sama) terbaik = Math.max(terbaik, nilai);
   });
   return terbaik;
 }
 function normIsian_(s) {
-  const t = String(s === undefined || s === null ? '' : s).toLowerCase().trim();
+  let t = String(s === undefined || s === null ? '' : s).toLowerCase().trim();
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); // 6.000 = enam ribu
+  if (/^-?[.,]\d+$/.test(t)) t = t.replace(/^(-?)/, '$10'); // .33 = 0.33
   if (/^-?\d+([.,]\d+)?$/.test(t)) return String(Number(t.replace(',', '.')));
+  const pecahan = t.match(/^(-?\d+)\s*\/\s*(\d+)$/);
+  if (pecahan && Number(pecahan[2])) return String(Number(pecahan[1]) / Number(pecahan[2]));
   return t.replace(/[^a-z0-9]/g, '');
 }
 
