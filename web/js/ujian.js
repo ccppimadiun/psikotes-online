@@ -293,6 +293,13 @@
     const soal = S.data.soal;
     const kosong = soal.filter(q => !Soal.terjawab(S.data.jenis, S.jawaban[q.no])).length;
     const ragu = soal.filter(q => S.ragu[q.no]).length;
+    if (kosong && S.data.wajibLengkap) {
+      const i = soal.findIndex(q => !Soal.terjawab(S.data.jenis, S.jawaban[q.no]));
+      await Dialog.pesan('Masih ada soal yang belum dijawab',
+        '<p><b>' + kosong + ' soal belum dijawab.</b> Pada tes ini semua soal wajib dijawab — tidak ada jawaban benar atau salah, ' +
+        'pilih yang paling sesuai dengan diri Anda.</p><p>Soal yang belum dijawab adalah kotak nomor yang belum berwarna. Anda akan dibawa ke soal nomor ' + soal[i].no + '.</p>');
+      return tampilNo(i);
+    }
     const ok = await Dialog.tanya('Selesaikan subtes?',
       '<p>' + (kosong ? '<b>' + kosong + ' soal belum dijawab.</b> ' : 'Semua soal sudah dijawab. ') +
       (ragu ? ragu + ' soal ditandai ragu-ragu. ' : '') + '</p><p>Setelah selesai, jawaban subtes ini tidak dapat diubah.</p>',
@@ -315,6 +322,11 @@
         catch (e) { Pengawas.kembalikan(kej); throw e; }
         break;
       } catch (e) {
+        if (e.server && /belum dijawab/.test(e.message)) {
+          // Ditolak karena belum lengkap: kembali mengerjakan.
+          memuat(false); S.mengirim = false; S.aktif = true; jalankanWaktu();
+          return Dialog.pesan('Masih ada soal yang belum dijawab', '<p>' + esc(e.message) + '</p>');
+        }
         if (e.server) { S.mengirim = false; return galatUmum(e); }
         coba++;
         memuat(true, 'Koneksi terputus. Mencoba mengirim lagi (' + coba + ')… Jangan tutup halaman ini.');

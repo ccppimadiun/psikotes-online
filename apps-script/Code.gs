@@ -199,6 +199,7 @@ function mulaiSubtes(d) {
   const out = {
     kode: sub.kode, jenis: sub.jenis, atur: sub.atur, nama: sub.nama, namaTes: sub.namaTes,
     sisaMs: prog.batas - now, durasi: durasiSubtes_(sub), tanpaWaktu: !!prog.tanpaWaktu,
+    wajibLengkap: wajibLengkap_(sub),
     materiMs: Math.max(0, (prog.materiSampai || 0) - now), materi: now < (prog.materiSampai || 0) ? sub.materi : '',
     jawaban: cacheAmbil_(kunciJawaban_(k.p.Id, sub.kode)) || {},
   };
@@ -293,6 +294,11 @@ function selesaiSubtes(d) {
     if (!jawaban || typeof jawaban !== 'object' || now > prog.batas + 2 * TENGGANG_MS) {
       jawaban = cacheAmbil_(kunciJawaban_(p.Id, sub.kode)) || jawaban || {};
     }
+    // Tes kepribadian/sikap (bukan inteligensi): semua butir wajib dijawab sebelum selesai, kecuali waktu habis.
+    if (wajibLengkap_(sub) && (prog.tanpaWaktu || now < prog.batas - 5000)) {
+      const kosong = soal_(sub.kode).filter(q => !q.contoh && !terjawab_(sub.jenis, jawaban[q.no])).map(q => q.no);
+      if (kosong.length) throw new Error('Masih ada ' + kosong.length + ' soal yang belum dijawab (nomor ' + kosong.slice(0, 10).join(', ') + (kosong.length > 10 ? ', …' : '') + '). Semua soal pada tes ini wajib dijawab.');
+    }
     const skor = skorSubtes_(sub, jawaban, seed_(k.sesi.kode + '|' + k.o.n + '|' + sub.kode));
     const pel = Math.max(Number(p.Pelanggaran) || 0, Number(d.pelanggaran) || 0);
     tulisJawaban_({
@@ -319,6 +325,18 @@ function selesaiSubtes(d) {
 }
 
 // ===================== PENILAIAN =====================
+// Wajib lengkap: subtes tes non-Inteligensi (kepribadian, kepemimpinan, sikap kerja) kecuali Kraepelin.
+// Pengaturan subtes "lengkap=ya" / "lengkap=tidak" mengganti aturan bawaan ini.
+function wajibLengkap_(sub) {
+  const a = String((sub.atur || {}).lengkap || '').toLowerCase();
+  if (a) return /^(ya|y|1|true|wajib)$/.test(a);
+  return sub.jenis !== 'KRAEPELIN' && String(sub.kategori || '') !== 'Inteligensi';
+}
+function terjawab_(jenis, v) {
+  if (jenis === 'MOSTLEAST') return !!(v && v.m && v.l);
+  return v !== undefined && v !== null && v !== '';
+}
+
 function skorSubtes_(sub, jaw, seed) {
   jaw = jaw || {};
   if (sub.jenis === 'KRAEPELIN') return skorKraepelin_(sub, jaw, seed);

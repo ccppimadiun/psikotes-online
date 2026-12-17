@@ -184,6 +184,17 @@ async function kerjakan(t, jawab) {
     const cbiA = sk => soal['CBI-1'].filter(q => q.Skala === sk && /^A=1/.test(q.Kunci)).length;
     const dp = ambil('CBI', 'Dp'), all = ambil('CBI', 'ALL');
     cek(dp.mentah === cbiA('Dp') && dp.kategori === nrm('CBI', 'Dp', '', dp.mentah), 'CBI Dp ' + dp.mentah + ' → ' + dp.kategori);
+    const s5 = await api('simpanSesi', { t: T, sesi: { nama: 'Wajib lengkap', baterai: ['CBI', 'WPT'], token: 'LKP001' } });
+    const m5 = await api('masuk', { nit: '241001', token: 'LKP001', perangkat: 'e1' });
+    const k5 = m5.urutan[0].kode;
+    const d5 = await api('mulaiSubtes', { t: m5.token, kode: k5 });
+    cek(d5.wajibLengkap === (k5 === 'CBI-1'), 'penanda wajib lengkap dikirim ke taruna (' + k5 + ': ' + d5.wajibLengkap + ')');
+    if (k5 === 'CBI-1') {
+      await harusGagal(api('selesaiSubtes', { t: m5.token, kode: k5, jawaban: { 1: 'A' }, pelanggaran: 0 }), /139 soal yang belum dijawab/, 'CBI belum lengkap ditolak server');
+      const penuh = {}; soal['CBI-1'].forEach(q => { penuh[q.No] = 'B'; });
+      const ok5 = await api('selesaiSubtes', { t: m5.token, kode: k5, jawaban: penuh, pelanggaran: 0 });
+      cek(!!ok5, 'CBI lengkap diterima');
+    }
     cek(all.mentah === ['Dp', 'Ag', 'Sa', 'Hn', 'Ca', 'Sh', 'Gi'].reduce((a, k) => a + cbiA(k), 0) && all.kategori, 'CBI overall ' + all.mentah + ' → ' + all.kategori);
   }
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');

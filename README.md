@@ -174,6 +174,7 @@ Halaman *Bank soal* menandai bagian yang belum lengkap, misalnya soal tanpa kunc
 | Likert | `skala=5;label=Sangat tidak sesuai\|Tidak sesuai\|Netral\|Sesuai\|Sangat sesuai` |
 | PG pilih dua (CFIT-2) | `pilih=2` |
 | Isian angka (RA, ZR) | `angka=ya` (papan ketik angka di HP) |
+| Semua butir wajib dijawab | `lengkap=ya` / `lengkap=tidak`. Bawaan: wajib untuk tes kategori Kepribadian, Kepemimpinan, dan Sikap Kerja (kecuali Kraepelin); tidak wajib untuk Inteligensi. Bila waktu habis, jawaban tetap dikirim apa adanya. |
 
 **Lembar `Soal`**: satu baris per butir.
 
