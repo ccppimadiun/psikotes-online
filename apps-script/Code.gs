@@ -19,8 +19,12 @@ const TENGGANG_MS = 45 * 1000;    // toleransi jaringan setelah waktu subtes hab
 const BATAS_TANPA_WAKTU_MS = 3 * 3600 * 1000; // subtes tanpa batas waktu tetap ditutup setelah 3 jam
 const LEMBAR_DATABASE = 'Database Taruna';
 const KATEGORI_TES = ['Inteligensi', 'Sikap Kerja', 'Kepribadian', 'Kepemimpinan'];
-const JENIS_SUBTES = ['PG', 'ISIAN', 'PASANGAN', 'LIKERT', 'MOSTLEAST', 'KRAEPELIN'];
+const JENIS_SUBTES = ['PG', 'ISIAN', 'PASANGAN', 'LIKERT', 'MOSTLEAST', 'KRAEPELIN', 'PAULI'];
+const JENIS_ANGKA = ['KRAEPELIN', 'PAULI']; // deret angka dibuat otomatis, tanpa soal
+// Peran akun dasbor: Admin = seluruh pengaturan aplikasi; Psikolog = mengawasi, mengisi psikogram, mengecek & mengambil hasil.
+const PERAN = ['Admin', 'Psikolog'];
 
+// Saran tujuan asesmen (sesi boleh diisi tujuan lain secara bebas).
 const JENIS_ASESMEN = ['Asesmen Rutin Tahunan', 'Seleksi Pengurus Batalyon', 'Seleksi Pengurus Demustar',
   'Seleksi Pengurus Tibtar', 'Lainnya'];
 // standar: layar penuh + deteksi pindah tab; layar: + wajib berbagi seluruh layar (cuplikan ke dasbor);
@@ -30,7 +34,7 @@ const SKALA_PSIKOGRAM = 5;
 const REKOMENDASI = ['Sangat Disarankan', 'Disarankan', 'Dipertimbangkan', 'Kurang Disarankan', 'Tidak Disarankan'];
 
 const LEMBAR = {
-  Psikolog: ['Kode', 'Nama', 'PIN', 'Aktif'],
+  Psikolog: ['Kode', 'Nama', 'PIN', 'Aktif', 'Peran'],
   Tes: ['KodeTes', 'NamaTes', 'Kategori', 'Keterangan', 'Aktif', 'Pengaturan'],
   // Aspek psikogram (sama dengan laporan seleksi penerimaan). Rumus: sumber saran otomatis, mis. "IST:IST-WA,IST:IST-AN".
   Aspek: ['Kode', 'Nama', 'Kelompok', 'Urutan', 'Rumus', 'Keterangan'],
@@ -77,6 +81,7 @@ const API_ = {
   adminMasuk: adminMasuk, adminData: adminData, simpanSesi: simpanSesi, pantau: pantau, hasilSesi: hasilSesi,
   detailPeserta: detailPeserta, resetSubtes: resetSubtes, bukaKunci: bukaKunci, hitungUlang: hitungUlang,
   eksporSheet: eksporSheet, bersihkanCache: bersihkanCache, gantiPin: gantiPin,
+  daftarAkun: daftarAkun, simpanAkun: simpanAkun, hapusTes: hapusTes,
   layarSesi: layarSesi, layarPeserta: layarPeserta,
   riwayatTaruna: riwayatTaruna, simpanPsikogram: simpanPsikogram, imporPsikogram: imporPsikogram,
   rekapPsikogram: rekapPsikogram, cariTarunaAdmin: cariTarunaAdmin, imporBank: imporBank, diagnosa: diagnosa,
@@ -162,7 +167,7 @@ function bukaSubtes(d) {
   return {
     kode: sub.kode, nama: sub.nama, namaTes: sub.namaTes, kategori: sub.kategori, jenis: sub.jenis,
     durasi: durasiSubtes_(sub), instruksi: sub.instruksi, atur: sub.atur, materiDetik: sub.materiDetik,
-    jumlahSoal: sub.jenis === 'KRAEPELIN' ? Number(sub.atur.lajur || 45) : semua.filter(q => !q.contoh).length,
+    jumlahSoal: sub.jenis === 'KRAEPELIN' ? Number(sub.atur.lajur || 45) : sub.jenis === 'PAULI' ? Math.ceil(durasiSubtes_(sub) / intervalPauli_(sub)) : semua.filter(q => !q.contoh).length,
     contoh: semua.filter(q => q.contoh).map(q => soalPublik_(q, true)),
     sudahMulai: !!prog.mulai,
   };
@@ -203,7 +208,13 @@ function mulaiSubtes(d) {
     materiMs: Math.max(0, (prog.materiSampai || 0) - now), materi: now < (prog.materiSampai || 0) ? sub.materi : '',
     jawaban: cacheAmbil_(kunciJawaban_(k.p.Id, sub.kode)) || {},
   };
+  if (sub.jenis === 'PAULI') {
+    out.lajur = deretPauli_(sub, seed);
+    out.interval = intervalPauli_(sub);
+    out.jeda = jedaKraepelin_(sub);
+  }
   if (sub.jenis === 'KRAEPELIN') {
+    out.jeda = jedaKraepelin_(sub);
     out.lajur = deretKraepelin_(sub, seed);
     out.detik = Number(sub.atur.detik || 15);
     out.mulaiMs = now - prog.mulai;
@@ -325,12 +336,12 @@ function selesaiSubtes(d) {
 }
 
 // ===================== PENILAIAN =====================
-// Wajib lengkap: subtes tes non-Inteligensi (kepribadian, kepemimpinan, sikap kerja) kecuali Kraepelin.
+// Wajib lengkap: subtes tes non-Inteligensi (kepribadian, kepemimpinan, sikap kerja) kecuali Kraepelin/Pauli.
 // Pengaturan subtes "lengkap=ya" / "lengkap=tidak" mengganti aturan bawaan ini.
 function wajibLengkap_(sub) {
   const a = String((sub.atur || {}).lengkap || '').toLowerCase();
   if (a) return /^(ya|y|1|true|wajib)$/.test(a);
-  return sub.jenis !== 'KRAEPELIN' && String(sub.kategori || '') !== 'Inteligensi';
+  return JENIS_ANGKA.indexOf(sub.jenis) < 0 && String(sub.kategori || '') !== 'Inteligensi';
 }
 function terjawab_(jenis, v) {
   if (jenis === 'MOSTLEAST') return !!(v && v.m && v.l);
@@ -340,6 +351,7 @@ function terjawab_(jenis, v) {
 function skorSubtes_(sub, jaw, seed) {
   jaw = jaw || {};
   if (sub.jenis === 'KRAEPELIN') return skorKraepelin_(sub, jaw, seed);
+  if (sub.jenis === 'PAULI') return skorPauli_(sub, jaw, seed);
   const soal = soal_(sub.kode).filter(q => !q.contoh);
   const skala = {};
   const tambah = (kode, v) => { if (kode) skala[kode] = (skala[kode] || 0) + v; };
@@ -504,6 +516,79 @@ function skorKraepelin_(sub, jaw, seed) {
   };
 }
 
+// ----- Pauli -----
+// Deret: banyak kolom angka yang dikerjakan berurutan dari ATAS ke bawah tanpa perintah pindah.
+// Pengaturan "baris=51;kolom=150;interval=180;koreksi=13-20;jeda=1.5":
+//   baris 51 angka = 50 penjumlahan per kolom; interval = detik antarperintah GARIS (60 menit / 3 menit = 20 garis);
+//   koreksi = kolom yang diperiksa kesalahannya; jeda = detik ketikan dikunci setelah perintah GARIS.
+function intervalPauli_(s) { return Math.max(30, Number(s.atur.interval || 180)); }
+function deretPauli_(sub, seed) {
+  return deretKraepelin_({ atur: { lajur: Number(sub.atur.kolom || 150), baris: Number(sub.atur.baris || 51) } }, seed + 7);
+}
+function koreksiPauli_(sub) {
+  const m = String(sub.atur.koreksi || '13-20').match(/(\d+)\s*-\s*(\d+)/);
+  return m ? [Number(m[1]), Number(m[2])] : [13, 20];
+}
+// Jawaban: { "0": "5381...", "1": ... } per kolom (dari atas), "ga": jumlah jawaban kumulatif saat perintah GARIS
+// (dicatat sistem), "gm": jumlah jawaban kumulatif saat taruna menekan GARIS (null bila tidak menekan).
+function skorPauli_(sub, jaw, seed) {
+  const deret = deretPauli_(sub, seed);
+  const kor = koreksiPauli_(sub);
+  let total = 0, salah = 0, dikoreksi = 0;
+  const salahKe = []; // posisi kumulatif jawaban yang salah (hanya kolom yang dikoreksi)
+  deret.forEach((d, j) => {
+    const a = String(jaw[j] || jaw[String(j)] || '');
+    const n = Math.min(a.length, d.length - 1);
+    if (j + 1 >= kor[0] && j + 1 <= kor[1]) {
+      dikoreksi += n;
+      for (let i = 0; i < n; i++) {
+        if (Number(a[i]) !== (Number(d[i]) + Number(d[i + 1])) % 10) { salah++; salahKe.push(total + i); }
+      }
+    }
+    total += n;
+  });
+  const nInt = Math.ceil(durasiSubtes_(sub) / intervalPauli_(sub));
+  const ga = Array.isArray(jaw.ga) ? jaw.ga.map(Number) : [];
+  const gm = Array.isArray(jaw.gm) ? jaw.gm : [];
+  // Batas tiap interval: garis buatan taruna bila ada, selain itu catatan sistem; interval terakhir = akhir tes.
+  const batas = [];
+  let terlewat = 0;
+  for (let i = 0; i < nInt - 1; i++) {
+    const m = gm[i] === null || gm[i] === undefined || gm[i] === '' ? null : Number(gm[i]);
+    if (m === null && i < ga.length) terlewat++;
+    batas.push(m !== null ? m : i < ga.length ? ga[i] : total);
+  }
+  batas.push(total);
+  const n = [], salahInt = [];
+  let awal = 0;
+  batas.forEach(b => {
+    const akhir = Math.max(awal, Math.min(total, b));
+    n.push(akhir - awal);
+    salahInt.push(salahKe.filter(x => x >= awal && x < akhir).length);
+    awal = akhir;
+  });
+  const L = n.length, rata = L ? total / L : 0;
+  const xm = (L - 1) / 2;
+  let sxy = 0, sxx = 0;
+  n.forEach((v, i) => { sxy += (i - xm) * (v - rata); sxx += (i - xm) * (i - xm); });
+  const simpang = L ? n.reduce((a, v) => a + Math.abs(v - rata), 0) / L : 0;
+  const bulat = v => Math.round(v * 100) / 100;
+  return {
+    skala: {
+      JUMLAH: total,                                   // kuantitas kerja
+      RATA: bulat(rata),                               // rata-rata per interval
+      SALAH: salah,                                    // ketelitian (kolom yang dikoreksi saja)
+      DIKOREKSI: dikoreksi,                            // jumlah jawaban pada kolom yang dikoreksi
+      PERSEN_SALAH: dikoreksi ? bulat(100 * salah / dikoreksi) : 0,
+      SIMPANGAN: bulat(simpang),                       // keajegan (rata-rata simpangan antarinterval)
+      ARAH: bulat(sxx ? sxy / sxx : 0),                // ketahanan (arah grafik)
+      TERTINGGI: L ? Math.max.apply(null, n) : 0, TERENDAH: L ? Math.min.apply(null, n) : 0,
+      GARIS_TERLEWAT: terlewat,
+    },
+    lajur: n, salah: salahInt, dijawab: total, jumlah: L, pauli: true,
+  };
+}
+
 // Menggabungkan skor semua subtes satu tes, menerapkan norma, dan menulis ke lembar Hasil.
 function hitungHasilTes_(p, kodeTes) {
   const b = bank_();
@@ -579,9 +664,10 @@ function adminMasuk(d) {
   const r = rows.find(x => String(x.Kode).trim().toUpperCase() === kode && ya_(x.Aktif === '' ? 'ya' : x.Aktif));
   if (!r || !cekPin_(r.PIN, d.pin)) { Utilities.sleep(800); throw new Error('Kode atau PIN salah.'); }
   if (!/^h1\$/.test(String(r.PIN))) perbarui_('Psikolog', r._row, { PIN: hashPin_(String(r.PIN)) });
+  const peran = peran_(r.Peran);
   return {
-    token: buatToken_({ j: 'A', k: kode, x: Date.now() + HARI_TOKEN_ADMIN * 86400000 }),
-    nama: r.Nama, kode: kode, pinBawaan: String(d.pin) === '123456',
+    token: buatToken_({ j: 'A', k: kode, p: peran, x: Date.now() + HARI_TOKEN_ADMIN * 86400000 }),
+    nama: r.Nama, kode: kode, peran: peran, pinBawaan: String(d.pin) === '123456',
   };
 }
 
@@ -594,8 +680,69 @@ function gantiPin(d) {
   return true;
 }
 
+// ----- Akun dasbor (khusus Admin) -----
+function daftarAkun(d) {
+  adminSaja_(d);
+  return baca_('Psikolog').filter(r => String(r.Kode).trim()).map(r => ({
+    kode: String(r.Kode).trim().toUpperCase(), nama: String(r.Nama || ''), peran: peran_(r.Peran),
+    aktif: ya_(r.Aktif === '' ? 'ya' : r.Aktif), pinBawaan: String(r.PIN) === '123456' || cekPin_(r.PIN, '123456'),
+  }));
+}
+function simpanAkun(d) {
+  const a = adminSaja_(d);
+  const x = d.akun || {};
+  const kode = String(x.kode || '').trim().toUpperCase().replace(/[^A-Z0-9_.-]/g, '');
+  if (kode.length < 3) throw new Error('Kode akun minimal 3 huruf/angka.');
+  if (!String(x.nama || '').trim()) throw new Error('Nama wajib diisi.');
+  const peran = PERAN.indexOf(x.peran) >= 0 ? x.peran : 'Psikolog';
+  if (x.pin && !/^\d{6,}$/.test(String(x.pin))) throw new Error('PIN minimal 6 angka.');
+  return kunci_(() => {
+    const rows = baca_('Psikolog');
+    const ada = rows.find(r => String(r.Kode).trim().toUpperCase() === kode);
+    const aktif = x.aktif !== false;
+    // Jangan sampai tidak ada Admin aktif yang tersisa.
+    const adminLain = rows.filter(r => String(r.Kode).trim().toUpperCase() !== kode && peran_(r.Peran) === 'Admin' && ya_(r.Aktif === '' ? 'ya' : r.Aktif));
+    if ((peran !== 'Admin' || !aktif) && !adminLain.length) throw new Error('Harus tersisa minimal satu akun Admin yang aktif.');
+    if (kode === a.k && (peran !== 'Admin' || !aktif)) throw new Error('Anda tidak dapat menurunkan peran atau menonaktifkan akun yang sedang dipakai.');
+    const isi = { Kode: kode, Nama: String(x.nama).trim(), Peran: peran, Aktif: aktif ? 'Ya' : 'Tidak' };
+    if (x.pin) isi.PIN = hashPin_(String(x.pin));
+    if (ada) { perbarui_('Psikolog', ada._row, isi); return { kode: kode, baru: false }; }
+    if (!x.pin) throw new Error('Akun baru wajib diberi PIN awal (min. 6 angka).');
+    tulisBaris_('Psikolog', isi);
+    return { kode: kode, baru: true };
+  });
+}
+
+// Menghapus satu tes beserta subtes, soal, dan normanya dari bank (khusus Admin).
+function hapusTes(d) {
+  adminSaja_(d);
+  const kodeTes = String(d.kodeTes || '').trim();
+  const b = bank_();
+  if (!b.tes.find(t => t.kode === kodeTes)) throw new Error('Tes ' + kodeTes + ' tidak ditemukan.');
+  const dipakai = semuaSesi_().filter(x => x.aktif && x.baterai.indexOf(kodeTes) >= 0);
+  if (dipakai.length) throw new Error('Tes masih dipakai sesi yang dibuka: ' + dipakai.map(x => x.nama).join(', ') + '. Tutup sesi itu atau keluarkan tes ini dari sesinya dahulu.');
+  const subs = b.subtes.filter(s => s.tes === kodeTes).map(s => s.kode);
+  return kunci_(() => {
+    const buang = (nama, kolom, nilai) => {
+      const sh = sh_(nama);
+      if (sh.getLastRow() < 2) return 0;
+      const h = header_(sh), i = h.indexOf(kolom);
+      const v = sh.getRange(2, 1, sh.getLastRow() - 1, h.length).getValues();
+      const sisa = v.filter(r => nilai.indexOf(String(r[i]).trim()) < 0);
+      sh.getRange(2, 1, v.length, h.length).clearContent();
+      if (sisa.length) sh.getRange(2, 1, sisa.length, h.length).setValues(sisa);
+      return v.length - sisa.length;
+    };
+    const n = { tes: buang('Tes', 'KodeTes', [kodeTes]), subtes: buang('Subtes', 'KodeTes', [kodeTes]),
+      soal: buang('Soal', 'KodeSubtes', subs), norma: buang('Norma', 'KodeTes', [kodeTes]) };
+    setProp_('VERSI_BANK', String(Date.now()));
+    return n;
+  });
+}
+
 function adminData(d) {
   const a = admin_(d);
+  const peranSaya = a.p;
   const w0 = Date.now(), lap = n => jejak_('adminData: ' + n + ' ' + (Date.now() - w0) + ' ms');
   const b = bank_();
   lap('bank');
@@ -612,7 +759,7 @@ function adminData(d) {
       const utama = q.filter(x => !x.contoh);
       const pr = [];
       if (JENIS_SUBTES.indexOf(s.jenis) < 0) pr.push('Jenis "' + s.jenis + '" tidak dikenal');
-      if (s.jenis !== 'KRAEPELIN' && !utama.length) pr.push('Belum ada soal');
+      if (JENIS_ANGKA.indexOf(s.jenis) < 0 && !utama.length) pr.push('Belum ada soal');
       if (s.jenis === 'PG' && utama.some(x => !x.kunci)) pr.push(utama.filter(x => !x.kunci).length + ' soal belum ada kunci');
       if (s.jenis === 'ISIAN' && utama.some(x => !x.kunci)) pr.push(utama.filter(x => !x.kunci).length + ' soal belum ada kunci');
       if ((s.jenis === 'PASANGAN' || s.jenis === 'MOSTLEAST') && utama.some(x => String(x.skala).trim() !== '-' && !Object.keys(petaSkala_(x.skala)).length)) pr.push('Ada soal tanpa pemetaan skala');
@@ -636,13 +783,13 @@ function adminData(d) {
     ring.prodi = unik_(db.map(r => r.prodi)).sort();
   }
   return {
-    psikolog: a.k, sesi: sesi, tes: tes, kategori: KATEGORI_TES, db: ring,
+    psikolog: a.k, peran: peranSaya, sesi: sesi, tes: tes, kategori: KATEGORI_TES, db: ring,
     urlSheet: ss_().getUrl(), versi: VERSI, jenisAsesmen: JENIS_ASESMEN, aspek: (lap('url'), aspek_()), rekomendasi: (lap('aspek'), REKOMENDASI),
   };
 }
 
 function simpanSesi(d) {
-  const a = admin_(d);
+  const a = adminSaja_(d);
   const s = d.sesi || {};
   if (!String(s.nama || '').trim()) throw new Error('Nama sesi wajib diisi.');
   const baterai = (s.baterai || []).map(String).filter(Boolean);
@@ -658,11 +805,13 @@ function simpanSesi(d) {
       Nama: String(s.nama).trim(), Token: token, Baterai: baterai.join(','),
       Mulai: s.mulai ? new Date(s.mulai) : '', Selesai: s.selesai ? new Date(s.selesai) : '',
       Tingkat: (s.tingkat || []).join(','), Prodi: (s.prodi || []).join('|'), Aktif: s.aktif === false ? 'Tidak' : 'Ya',
-      Jenis: JENIS_ASESMEN.indexOf(s.jenis) >= 0 ? s.jenis : JENIS_ASESMEN[0],
+      Jenis: String(s.tujuan || s.jenis || '').replace(/\s+/g, ' ').trim().slice(0, 150),
       DaftarNIT: (Array.isArray(s.daftarNit) ? s.daftarNit : String(s.daftarNit || '').split(/[\s,;]+/)).map(samaNit_).filter(Boolean).join(', '),
       Pengawasan: PENGAWASAN.indexOf(s.pengawasan) >= 0 ? s.pengawasan : 'standar',
       DetikCuplikan: Math.max(5, Number(s.detikCuplikan) || 15),
     };
+    if (!isi.Jenis) isi.Jenis = JENIS_ASESMEN[0];
+    lepasValidasiTujuan_();
     const ada = s.kode && semua.find(x => x.kode === s.kode);
     if (ada) {
       perbarui_('Sesi', ada._row, isi);
@@ -762,7 +911,7 @@ function detailPeserta(d) {
       return {
         kode: s.kode, nama: s.nama, jenis: s.jenis, selesai: !!j, durasiDetik: j ? j.DurasiDetik : '',
         dijawab: skor ? skor.dijawab : '', jumlah: skor ? skor.jumlah : '',
-        lajur: skor && skor.lajur ? skor.lajur : null, salah: skor && skor.salah ? skor.salah : null,
+        lajur: skor && skor.lajur ? skor.lajur : null, pauli: !!(skor && skor.pauli), salah: skor && skor.salah ? skor.salah : null,
       };
     });
     return {
@@ -781,7 +930,7 @@ function detailPeserta(d) {
 
 // Mengizinkan taruna mengulang satu subtes (mis. gangguan listrik). Jawaban & hasil subtes itu dihapus.
 function resetSubtes(d) {
-  admin_(d);
+  adminSaja_(d);
   return kunci_(() => {
     const p = peserta_(d.kodeSesi, samaNit_(d.nit), true);
     if (!p) throw new Error('Peserta tidak ditemukan.');
@@ -813,7 +962,7 @@ function bukaKunci(d) {
 
 // Menghitung ulang semua skor sesi (setelah kunci/norma diperbaiki).
 function hitungUlang(d) {
-  admin_(d);
+  adminSaja_(d);
   bersihkanCache({ t: d.t });
   const sesi = semuaSesi_().find(s => s.kode === d.kodeSesi);
   if (!sesi) throw new Error('Sesi tidak ditemukan.');
@@ -858,7 +1007,7 @@ function eksporSheet(d) {
 }
 
 function bersihkanCache(d) {
-  admin_(d);
+  adminSaja_(d);
   setProp_('VERSI_BANK', String(Date.now()));
   bersihkanSesiCache_();
   cache_().remove('DB');
@@ -876,7 +1025,7 @@ function semuaSesi_() {
     tingkat: String(r.Tingkat).split(/[,;\s]+/).filter(Boolean).map(x => x.replace(/\D/g, '')),
     prodi: String(r.Prodi).split('|').map(x => x.trim()).filter(Boolean),
     aktif: ya_(r.Aktif), dibuat: r.Dibuat ? new Date(r.Dibuat).getTime() : 0, dibuatOleh: r.DibuatOleh,
-    jenis: String(r.Jenis || '') || JENIS_ASESMEN[0],
+    jenis: String(r.Jenis || '') || JENIS_ASESMEN[0], tujuan: String(r.Jenis || '') || JENIS_ASESMEN[0],
     daftarNit: String(r.DaftarNIT || '').split(/[\s,;]+/).map(samaNit_).filter(Boolean),
     pengawasan: PENGAWASAN.indexOf(String(r.Pengawasan || '').toLowerCase()) >= 0 ? String(r.Pengawasan).toLowerCase() : 'standar',
     detikCuplikan: Math.max(5, Number(r.DetikCuplikan) || 15),
@@ -885,6 +1034,13 @@ function semuaSesi_() {
   return out;
 }
 function bersihkanSesiCache_() { cache_().remove('SESI'); }
+// Kolom Sesi.Jenis kini berisi tujuan asesmen bebas: lepaskan validasi daftar dari versi lama (sekali saja).
+function lepasValidasiTujuan_() {
+  if (prop_('TUJUAN_BEBAS')) return;
+  const sh = sh_('Sesi'), i = header_(sh).indexOf('Jenis');
+  if (i >= 0) sh.getRange(2, i + 1, Math.max(sh.getMaxRows() - 1, 1), 1).clearDataValidations();
+  setProp_('TUJUAN_BEBAS', 'ya');
+}
 
 function urutanSesi_(sesi) {
   const b = bank_(), out = [];
@@ -921,8 +1077,14 @@ function subtesBerikut_(k, kode) {
   return berikut;
 }
 
+// Jeda antarlajur Kraepelin (detik): masukan diabaikan sesaat setelah PINDAH. Pengaturan "jeda=1.5", 0 = tanpa jeda.
+function jedaKraepelin_(s) { const j = angka_(s.atur.jeda, 1.5); return Math.max(0, Math.min(5, j)); }
 function durasiSubtes_(s) {
-  if (s.jenis === 'KRAEPELIN') return Number(s.atur.lajur || 45) * Number(s.atur.detik || 15);
+  if (s.jenis === 'KRAEPELIN') {
+    const n = Number(s.atur.lajur || 45);
+    return Math.round(n * Number(s.atur.detik || 15) + (n - 1) * jedaKraepelin_(s));
+  }
+  if (s.jenis === 'PAULI') return Number(s.durasi) || 3600;
   return s.durasi;
 }
 
@@ -1176,7 +1338,7 @@ function jejak_(teks) {
   } catch (e) { /* abaikan */ }
 }
 function diagnosa(d) {
-  admin_(d);
+  adminSaja_(d);
   const peta = petaGambar_(), nama = Object.keys(peta);
   const contoh = nama.length ? isiGambar_('drv:' + peta[nama[0]]) : '';
   return {
@@ -1422,7 +1584,19 @@ function bacaToken_(t, jenis) {
   if (Date.now() > o.x) throw new Error('Masa login berakhir. Silakan masuk ulang.');
   return o;
 }
-function admin_(d) { return bacaToken_(d.t, 'A'); }
+function admin_(d) {
+  const a = bacaToken_(d.t, 'A');
+  a.p = peran_(a.p);
+  return a;
+}
+// Aksi pengaturan aplikasi: hanya akun berperan Admin.
+function adminSaja_(d) {
+  const a = admin_(d);
+  if (a.p !== 'Admin') throw new Error('Fitur ini hanya untuk Admin aplikasi. Akun psikolog dapat memantau, mengisi psikogram, dan mengambil hasil.');
+  return a;
+}
+// Kolom Peran kosong (akun dari versi lama) dianggap Admin.
+function peran_(v) { return /psikolog/i.test(String(v || '')) ? 'Psikolog' : 'Admin'; }
 
 function hashPin_(pin) {
   const garam = Utilities.getUuid().slice(0, 8);

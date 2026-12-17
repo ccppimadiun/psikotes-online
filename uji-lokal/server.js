@@ -159,6 +159,9 @@ vm.runInContext(kode, konteks, { filename: 'apps-script.js' });
 // Pemasangan awal + Database Taruna contoh (data fiktif).
 if (!DATA.buku.UTAMA.getSheetByName('Tes')) {
   vm.runInContext('setup()', konteks);
+  // Tes contoh (demo) hanya untuk simulator: tidak ada di bank produksi.
+  konteks.__demo = require('./demo.js')();
+  vm.runInContext("['Tes', 'Subtes', 'Soal'].forEach(n => __demo[n].forEach(o => tulisBaris_(n, o))); setProp_('VERSI_BANK', String(Date.now()));", konteks);
   const db = DATA.buku.UTAMA.insertSheet('Database Taruna');
   const prodi = ['D3 Teknologi Mekanika Perkeretaapian', 'D3 Teknologi Listrik Perkeretaapian', 'D4 Teknologi Rekayasa Perkeretaapian'];
   const nama = ['Adi Pratama', 'Bunga Lestari', 'Citra Ayu', 'Dimas Saputra', 'Eka Wulandari', 'Fajar Nugroho', 'Gita Permata', 'Hendra Wijaya', 'Indah Sari', 'Joko Susilo', 'Kartika Dewi', 'Lukman Hakim'];

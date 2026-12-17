@@ -5,8 +5,9 @@ memakai **Database Taruna** yang sama dengan aplikasi Reservasi Konseling.
 
 - **Taruna** masuk dengan **NIT + token sesi** (dibacakan pengawas), mengerjakan tes berurutan dalam layar penuh,
   dan hanya melihat keterangan "tes selesai".
-- **Psikolog** membuat sesi, memantau peserta secara langsung, melihat skor dan profil, lalu mencetak laporan PDF
-  atau mengekspornya ke Google Sheet/CSV.
+- **Admin aplikasi** mengatur seluruh aplikasi: membuat dan mengubah sesi, bank soal, akun dasbor, dan impor data.
+- **Psikolog** memantau pelaksanaan, mengisi psikogram, mengecek skor dan profil, lalu mencetak laporan PDF
+  atau mengekspornya ke Google Sheet/CSV. Psikolog tidak dapat mengubah sesi, bank soal, atau akun.
 
 ```
  GitHub Pages (web/)                    Google Apps Script (apps-script/)          Google Sheet
@@ -26,7 +27,8 @@ memakai **Database Taruna** yang sama dengan aplikasi Reservasi Konseling.
 |---|---|---|---|
 | `PG` | Inteligensi | IST (SE, WA, AN, FA, WU, ME), CFIT | Benar/salah, berbobot, atau pilih-dua (CFIT subtes 2) |
 | `ISIAN` | Inteligensi | IST (GE, RA, ZR) | Daftar jawaban benar + bobot (mis. GE: 2/1/0) |
-| `KRAEPELIN` | Sikap kerja | Kraepelin/Pauli | Panker, Tianker, Janker, Hanker, grafik per lajur |
+| `KRAEPELIN` | Sikap kerja | Kraepelin | Panker, Tianker, Janker, Hanker, grafik per lajur. Perintah PINDAH berupa bunyi + suara, lalu jeda singkat (bawaan 1,5 detik) yang mengabaikan ketikan |
+| `PAULI` | Sikap kerja | Pauli | Dari atas ke bawah, kolom berlanjut otomatis. Tiap interval ada perintah GARIS (bunyi + suara); taruna menekan tombol **GARIS** (Enter/spasi) seperti menggaris di kertas. Jumlah, rata-rata per garis, salah, simpangan, arah grafik, garis terlewat |
 | `LIKERT` | Kepribadian | Big Five (IPIP-50 sudah tersedia) | Jumlah per skala, butir terbalik |
 | `PASANGAN` | Kepribadian/kepemimpinan | EPPS, PAPI Kostick, MSDT | Hitung pilihan per skala |
 | `MOSTLEAST` | Kepemimpinan | DISC | M, L, dan selisih (M − L) per dimensi |
@@ -36,9 +38,8 @@ pengacakan urutan soal per taruna, dan subtes tanpa batas waktu.
 
 Setelah `setup()` dijalankan, Google Sheet langsung berisi:
 
-- **Siap pakai**: *Tes Kraepelin* (angka dibuat otomatis) dan *Inventori Big Five IPIP-BFM-50* (50 butir domain
-  publik dari ipip.ori.org, terjemahan kerja yang perlu ditelaah).
-- **Demo**: contoh inteligensi dan contoh inventori kepemimpinan, berisi soal buatan sendiri untuk mencoba alur.
+- **Siap pakai**: *Tes Kraepelin* dan *Tes Pauli* (angka dibuat otomatis), serta *Inventori Big Five IPIP-BFM-50*
+  (50 butir domain publik dari ipip.ori.org, terjemahan kerja yang perlu ditelaah).
 - **Kerangka kosong** (status nonaktif): IST (9 subtes beserta waktunya), CFIT 3 (4 subtes), EPPS, PAPI, MSDT, dan DISC.
   Anda tinggal menyalin soal dan kunci dari manual yang Anda miliki.
 
@@ -106,7 +107,17 @@ Setelah `setup()` dijalankan, Google Sheet langsung berisi:
    - Taruna: `https://<akun>.github.io/<repo>/`
    - Psikolog: `https://<akun>.github.io/<repo>/admin.html`
 5. Masuk ke dasbor dengan kode **ADMIN** dan PIN **123456**, lalu **langsung ganti PIN** di menu *Akun & data*.
-   Akun psikolog lain ditambahkan di lembar `Psikolog`. PIN yang ditulis polos akan di-hash otomatis saat pertama kali login.
+6. Buat akun untuk tiap psikolog di **Akun & data → Akun dasbor → + Akun baru** dengan peran **Psikolog**.
+   Sampaikan PIN awal langsung kepada pemiliknya dan minta ia menggantinya di menu *Akun*. Akun lama tanpa
+   isian `Peran` dianggap Admin. Aplikasi menolak menonaktifkan atau menurunkan Admin aktif terakhir.
+
+   | Fitur | Admin | Psikolog |
+   |---|:---:|:---:|
+   | Melihat sesi dan token, pemantauan, buka kunci perangkat | ✓ | ✓ |
+   | Hasil, profil, CSV, ekspor ke Google Sheet | ✓ | ✓ |
+   | Mengisi psikogram dan melihat riwayat | ✓ | ✓ |
+   | Membuat, mengubah, menutup sesi; ulang subtes; hitung ulang | ✓ | – |
+   | Bank soal (impor, hapus tes), impor hasil seleksi, akun dasbor | ✓ | – |
 
 ### Pembaruan otomatis dari Claude Code
 
@@ -167,7 +178,8 @@ Halaman *Bank soal* menandai bagian yang belum lengkap, misalnya soal tanpa kunc
 
 | Pengaturan | Contoh |
 |---|---|
-| Kraepelin | `lajur=45;baris=60;detik=15` (sesuaikan dengan pedoman yang Anda pakai) |
+| Kraepelin | `lajur=45;baris=60;detik=15;jeda=1.5` (jeda = detik ketikan diabaikan setelah PINDAH, 0 = tanpa jeda) |
+| Pauli | DurasiDetik `3600` dan `baris=51;kolom=150;interval=180;koreksi=13-20;jeda=1.5`: 50 penjumlahan per kolom, GARIS tiap 3 menit (20 kali), kesalahan dikoreksi pada kolom 13–20, ketikan dikunci sampai taruna menekan GARIS (min. 1,5 detik). Waktu tidak ditampilkan kepada taruna |
 | PASANGAN: butir pengulangan | `konsistensi=1:151,7:157` (skala `KONS` = jumlah jawaban yang sama) |
 | Konstanta koreksi skala | `tambah=Ds:1,Mi:2,E:-4` |
 | Skala gabungan | `gabung=TO:Au+Co+Ba+E,RO:Mi+Co+Dv+E` |
@@ -205,8 +217,8 @@ Halaman *Bank soal* menandai bagian yang belum lengkap, misalnya soal tanpa kunc
 
 ## D. Menjalankan tes
 
-1. Di **Sesi tes → + Sesi baru**: isi nama sesi, **jenis asesmen** (Asesmen Rutin Tahunan, Seleksi Pengurus
-   Batalyon/Demustar/Tibtar, Lainnya), pilih tes sesuai urutan pengerjaan, waktu buka/tutup, dan token (kosongkan
+1. Admin membuka **Sesi tes → + Sesi baru**: isi nama sesi, **tujuan asesmen** (bebas, dengan saran seperti
+   Asesmen Rutin Tahunan atau Seleksi Pengurus Batalyon/Demustar/Tibtar), pilih tes sesuai urutan pengerjaan, waktu buka/tutup, dan token (kosongkan
    agar dibuat otomatis). Sasaran dapat berupa tingkat, atau **daftar NIT peserta** (tempel dari Excel) untuk seleksi
    pengurus: hanya NIT di daftar itu yang dapat masuk. Pilih juga **mode pengawasan** (lihat bagian G).
 2. Di ruang tes, bacakan alamat situs dan **token**. Taruna masuk dengan NIT. Setiap akun terkunci ke satu
@@ -231,7 +243,8 @@ Butuh Node.js 18 atau lebih baru. Simulator menjalankan `Code.gs` yang sama dan 
 node uji-lokal/server.js
 ```
 
-Buka http://localhost:8787 (taruna) dan http://localhost:8787/admin.html (ADMIN / 123456). Untuk uji otomatis
+Buka http://localhost:8787 (taruna) dan http://localhost:8787/admin.html (ADMIN / 123456). Simulator memuat juga tes
+contoh `DEMO-INT` dan `DEMO-LEAD` dari `uji-lokal/demo.js`. Tes contoh ini hanya ada di simulator, tidak di produksi. Untuk uji otomatis
 seluruh alur, jalankan perintah berikut di terminal lain:
 
 ```powershell

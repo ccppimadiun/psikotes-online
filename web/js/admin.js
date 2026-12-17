@@ -31,7 +31,16 @@
     clearInterval(A.pantauTik);
     $$('#menu button').forEach(b => b.classList.toggle('aktif', b.dataset.v === v));
     ['sesi', 'pantau', 'hasil', 'psiko', 'bank', 'akun'].forEach(x => $('#v-' + x).classList.toggle('tersembunyi', x !== v));
+    if (v === 'bank' && !isAdmin()) v = 'sesi';
     ({ sesi: vSesi, pantau: vPantau, hasil: vHasil, psiko: () => Psikogram.tampil($('#v-psiko')), bank: vBank, akun: vAkun })[v]();
+  }
+
+  const isAdmin = () => !A.data || A.data.peran !== 'Psikolog';
+  function terapkanPeran() {
+    const adm = isAdmin();
+    $$('#menu button').forEach(b => { if (b.dataset.v === 'bank') b.classList.toggle('tersembunyi', !adm); });
+    $('#menu [data-v="akun"]').textContent = adm ? 'Akun & data' : 'Akun';
+    $('#d-peran').textContent = adm ? 'Admin aplikasi' : 'Psikolog';
   }
 
   function namaTes(kode) { const t = A.data.tes.find(x => x.kode === kode); return t ? t.nama : kode; }
@@ -59,10 +68,11 @@
       el('h2', {}, 'Sesi tes'),
       el('div', { class: 'kanan' }, [
         el('button', { class: 'tombol garis', onclick: async () => { try { await muatData(); vSesi(); } catch (e) { gagal(e); } } }, 'Segarkan'),
-        el('button', { class: 'tombol utama', onclick: () => formSesi() }, '+ Sesi baru'),
+        isAdmin() ? el('button', { class: 'tombol utama', onclick: () => formSesi() }, '+ Sesi baru') : null,
       ]),
     ]));
-    v.appendChild(el('p', { class: 'redup' }, 'Satu sesi = satu rangkaian tes (baterai) dengan satu token. Bacakan token kepada taruna di ruang tes; taruna masuk dengan NIT + token.'));
+    v.appendChild(el('p', { class: 'redup' }, 'Satu sesi = satu rangkaian tes (baterai) dengan satu token. Bacakan token kepada taruna di ruang tes; taruna masuk dengan NIT + token.' +
+      (isAdmin() ? '' : ' Sesi dibuat dan diubah oleh Admin aplikasi.')));
     if (!A.data.sesi.length) return v.appendChild(kosong('Belum ada sesi. Klik "+ Sesi baru".'));
     const kisi = el('div', { class: 'kisi-sesi' });
     A.data.sesi.forEach(s => {
@@ -72,13 +82,14 @@
         el('div', { class: 'baris antara' }, [el('span', { class: 'token' }, s.token), el('span', { class: 'redup kecil' }, s.peserta + ' peserta · ' + s.selesaiPeserta + ' selesai')]),
         el('div', { class: 'kecil' }, s.baterai.map(namaTes).join(' → ')),
         el('div', { class: 'redup kecil' }, (s.mulai ? formatWaktu(s.mulai) : 'Kapan saja') + ' s.d. ' + (s.selesai ? formatWaktu(s.selesai) : 'ditutup manual')),
-        el('div', { class: 'baris kecil' }, [el('span', { class: 'lencana' }, s.jenis), el('span', { class: 'lencana ' + (s.pengawasan === 'standar' ? 'abu' : 'kuning') }, NAMA_AWAS[s.pengawasan] || s.pengawasan)]),
+        el('div', { class: 'kecil' }, [el('span', { class: 'redup' }, 'Tujuan: '), s.tujuan || s.jenis]),
+        el('div', { class: 'baris kecil' }, [el('span', { class: 'lencana ' + (s.pengawasan === 'standar' ? 'abu' : 'kuning') }, NAMA_AWAS[s.pengawasan] || s.pengawasan)]),
         el('div', { class: 'redup kecil' }, 'Sasaran: ' + teksSasaran(s)),
         el('div', { class: 'baris', style: 'margin-top:.4rem' }, [
           el('button', { class: 'tombol kecil utama', onclick: () => { A.pilihSesi = s.kode; ganti('pantau'); } }, 'Pantau'),
           el('button', { class: 'tombol kecil garis', onclick: () => { A.pilihSesi = s.kode; ganti('hasil'); } }, 'Hasil'),
-          el('button', { class: 'tombol kecil garis', onclick: () => formSesi(s) }, 'Ubah'),
-          el('button', { class: 'tombol kecil garis', onclick: () => ubahAktif(s) }, s.aktif ? 'Tutup sesi' : 'Buka sesi'),
+          isAdmin() ? el('button', { class: 'tombol kecil garis', onclick: () => formSesi(s) }, 'Ubah') : null,
+          isAdmin() ? el('button', { class: 'tombol kecil garis', onclick: () => ubahAktif(s) }, s.aktif ? 'Tutup sesi' : 'Buka sesi') : null,
         ]),
       ]));
     });
@@ -107,11 +118,13 @@
   }
 
   async function formSesi(s) {
-    s = s || { nama: '', token: '', baterai: [], tingkat: [], prodi: [], aktif: true, jenis: A.data.jenisAsesmen[0], daftarNit: [], pengawasan: 'standar', detikCuplikan: 15 };
+    s = s || { nama: '', token: '', baterai: [], tingkat: [], prodi: [], aktif: true, tujuan: '', daftarNit: [], pengawasan: 'standar', detikCuplikan: 15 };
     const f = el('form', { autocomplete: 'off' });
     const nama = el('input', { type: 'text', value: s.nama, placeholder: 'Contoh: Asesmen Rutin 2026 — Tingkat 2' });
-    const jenis = el('select', {}, A.data.jenisAsesmen.map(j => el('option', { value: j, selected: j === s.jenis ? 'selected' : null }, j)));
-    f.appendChild(el('label', { class: 'isian' }, [el('span', {}, 'Jenis asesmen'), jenis]));
+    const saran = el('datalist', { id: 'saran-tujuan' }, A.data.jenisAsesmen.filter(j => j !== 'Lainnya').map(j => el('option', { value: j })));
+    const tujuan = el('input', { type: 'text', list: 'saran-tujuan', maxlength: '150', value: s.tujuan || s.jenis || '',
+      placeholder: 'Contoh: Pemetaan potensi kepemimpinan calon Komandan Batalyon 2027' });
+    f.appendChild(el('label', { class: 'isian' }, [el('span', {}, 'Tujuan asesmen'), tujuan, saran]));
     const token = el('input', { type: 'text', class: 'isian-besar', value: s.token, placeholder: 'Kosongkan = dibuat otomatis', maxlength: '10' });
     const mulai = el('input', { type: 'datetime-local', value: keLokal(s.mulai) });
     const selesai = el('input', { type: 'datetime-local', value: keLokal(s.selesai) });
@@ -179,12 +192,13 @@
     const ok = await Dialog.tampil({ judul: s.kode ? 'Ubah sesi' : 'Sesi baru', isi: f, kelas: 'lebar',
       tombol: [{ teks: 'Batal', nilai: false }, { teks: 'Simpan', kelas: 'utama', nilai: true }] });
     if (!ok) return;
+    if (!tujuan.value.trim()) { await Dialog.pesan('Tujuan asesmen belum diisi', '<p>Tuliskan tujuan asesmen sesi ini, misalnya asesmen rutin tahunan atau seleksi pengurus tertentu.</p>'); return formSesi(Object.assign({}, s, { nama: nama.value })); }
     try {
       const r = await api('simpanSesi', { sesi: {
         kode: s.kode, nama: nama.value, token: token.value, baterai: urutan, aktif: s.aktif !== false,
         mulai: mulai.value ? new Date(mulai.value).toISOString() : '', selesai: selesai.value ? new Date(selesai.value).toISOString() : '',
         tingkat: $$('input:checked', cT).map(x => x.value), prodi: [],
-        jenis: jenis.value, daftarNit: daftar.value, pengawasan: awas.value, detikCuplikan: Number(detik.value) || 15,
+        tujuan: tujuan.value.trim(), daftarNit: daftar.value, pengawasan: awas.value, detikCuplikan: Number(detik.value) || 15,
       } }, 'Menyimpan…');
       toast('Sesi tersimpan. Token: ' + r.token, 'ok');
       A.pilihSesi = r.kode;
@@ -307,7 +321,7 @@
         el('td', { class: 'kecil' }, diam === null ? '-' : diam < 1 ? 'baru saja' : diam + ' mnt lalu'),
         el('td', {}, el('div', { class: 'baris', style: 'flex-wrap:nowrap' }, [
           el('button', { class: 'tombol kecil garis', title: 'Izinkan masuk dari perangkat lain', onclick: () => bukaKunci(x) }, 'Buka kunci'),
-          el('button', { class: 'tombol kecil garis', onclick: () => resetSubtes(x, d.subtes) }, 'Ulang subtes'),
+          isAdmin() ? el('button', { class: 'tombol kecil garis', onclick: () => resetSubtes(x, d.subtes) }, 'Ulang subtes') : null,
         ])),
       ]));
     });
@@ -350,7 +364,7 @@
       pilihanSesi(muatHasil),
       el('button', { class: 'tombol garis', onclick: unduhCsv }, 'Unduh CSV'),
       el('button', { class: 'tombol garis', onclick: eksporSheet }, 'Ekspor ke Google Sheet'),
-      el('button', { class: 'tombol garis', onclick: hitungUlang }, 'Hitung ulang'),
+      isAdmin() ? el('button', { class: 'tombol garis', onclick: hitungUlang }, 'Hitung ulang') : null,
     ]));
     v.appendChild(el('p', { class: 'redup kecil' }, 'Angka yang ditampilkan adalah nilai norma bila tersedia di lembar Norma; bila tidak, skor mentah. Arahkan kursor ke angka untuk melihat skor mentah dan kategori. Klik nama untuk membuka profil.'));
     v.appendChild(el('div', { id: 'h-isi' }));
@@ -436,7 +450,19 @@
       }
       const angka = x => (x.nilai !== '' && x.nilai !== undefined && !isNaN(Number(x.nilai)) ? Number(x.nilai) : Number(x.mentah));
       const kraep = t.subtes.find(s => s.lajur);
-      if (kraep) {
+      if (kraep && kraep.pauli) {
+        const ind = {};
+        sk.forEach(x => { ind[x.skala] = x; });
+        const m = k => (ind[k] ? ind[k].mentah : '-');
+        blok.appendChild(el('div', { class: 'ringkas' }, [['JUMLAH', 'Jumlah jawaban'], ['RATA', 'Rata-rata per garis'], ['SALAH', 'Salah (kolom 13–20)'], ['SIMPANGAN', 'Simpangan antargaris'], ['ARAH', 'Arah grafik']]
+          .map(k => el('div', { class: 'kotak' }, [el('div', { class: 'angka' }, String(m(k[0]))),
+            el('div', { class: 'label' }, k[1] + (ind[k[0]] && ind[k[0]].kategori ? ' · ' + ind[k[0]].kategori : ''))]))));
+        const g = el('div');
+        g.innerHTML = Grafik.garis(kraep.lajur, { judul: 'Jumlah jawaban per garis', tren: true, titik2: kraep.salah });
+        blok.appendChild(g);
+        blok.appendChild(el('p', { class: 'redup kecil' }, 'Satu titik = satu periode antarperintah GARIS. Kesalahan dikoreksi pada kolom 13–20: ' + m('SALAH') + ' salah dari ' + m('DIKOREKSI') + ' jawaban (' + m('PERSEN_SALAH') + '%). Tertinggi ' + m('TERTINGGI') + ', terendah ' + m('TERENDAH') +
+          '. Garis yang tidak dibuat taruna: ' + m('GARIS_TERLEWAT') + ' (diganti catatan waktu sistem).'));
+      } else if (kraep) {
         const ind = {};
         sk.forEach(x => { ind[x.skala] = x; });
         blok.appendChild(el('div', { class: 'ringkas' }, [['PANKER', 'Kecepatan (rata-rata/lajur)'], ['TIANKER', 'Ketelitian (jumlah salah)'], ['JANKER', 'Keajegan (rentang)'], ['HANKER', 'Ketahanan (arah grafik)']]
@@ -469,7 +495,7 @@
         blok.appendChild(tb);
       }
       const rinci = t.subtes.map(s => s.nama + ': ' + (!s.selesai ? 'belum dikerjakan'
-        : (s.lajur ? s.dijawab + ' jawaban pada ' + s.jumlah + ' lajur' : s.dijawab + ' dari ' + s.jumlah + ' butir dijawab') +
+        : (s.lajur ? s.dijawab + ' jawaban pada ' + s.jumlah + (s.pauli ? ' periode garis' : ' lajur') : s.dijawab + ' dari ' + s.jumlah + ' butir dijawab') +
           ', waktu ' + formatDurasi(s.durasiDetik))).join(' · ');
       blok.appendChild(el('p', { class: 'redup kecil', style: 'margin-top:.5rem' }, rinci));
       w.appendChild(blok);
@@ -514,14 +540,17 @@
         const k = el('div', { class: 'kartu', style: 'margin-bottom:.8rem' });
         k.appendChild(el('div', { class: 'baris antara' }, [
           el('div', {}, [el('b', {}, t.nama), el('span', { class: 'redup kecil' }, '  ' + t.kode)]),
-          el('span', { class: 'lencana ' + (t.siap ? 'hijau' : t.aktif ? 'kuning' : 'abu') }, t.siap ? 'Siap dipakai' : t.aktif ? 'Perlu dilengkapi' : 'Nonaktif'),
+          el('div', { class: 'baris' }, [
+            el('span', { class: 'lencana ' + (t.siap ? 'hijau' : t.aktif ? 'kuning' : 'abu') }, t.siap ? 'Siap dipakai' : t.aktif ? 'Perlu dilengkapi' : 'Nonaktif'),
+            el('button', { class: 'tombol kecil garis', title: 'Hapus tes ini dari bank soal', onclick: () => hapusTes(t) }, 'Hapus'),
+          ]),
         ]));
         if (t.keterangan) k.appendChild(el('p', { class: 'redup kecil', style: 'margin:.3rem 0 .6rem' }, t.keterangan));
         const tb = el('table', { class: 'tabel' });
         tb.appendChild(el('tr', {}, ['Kode', 'Subtes', 'Jenis', 'Waktu', 'Soal', 'Contoh', 'Catatan'].map(h => el('th', {}, h))));
         t.subtes.forEach(s => tb.appendChild(el('tr', {}, [
           el('td', { class: 'kecil' }, s.kode), el('td', {}, s.nama), el('td', {}, el('span', { class: 'lencana' }, s.jenis)),
-          el('td', { class: 'kecil' }, formatMenit(s.durasi)), el('td', { class: 'angka' }, s.jenis === 'KRAEPELIN' ? 'otomatis' : String(s.jumlahSoal)),
+          el('td', { class: 'kecil' }, formatMenit(s.durasi)), el('td', { class: 'angka' }, s.jenis === 'KRAEPELIN' || s.jenis === 'PAULI' ? 'otomatis' : String(s.jumlahSoal)),
           el('td', { class: 'angka' }, String(s.jumlahContoh)),
           el('td', { class: 'kecil' }, s.peringatan.length ? el('span', { style: 'color:var(--merah)' }, s.peringatan.join('; ')) : el('span', { style: 'color:var(--hijau)' }, 'OK')),
         ])));
@@ -539,7 +568,8 @@
         <tr><td>PASANGAN</td><td>Teks (opsional), A, B</td><td>–</td><td><code>A=Ach|B=Def</code></td></tr>
         <tr><td>LIKERT</td><td>Teks; Pengaturan subtes <code>skala=5;label=…|…</code></td><td><code>+</code> atau <code>-</code> (dibalik)</td><td><code>EKS</code></td></tr>
         <tr><td>MOSTLEAST</td><td>A–D</td><td>–</td><td>Skala (paling) <code>A=D|B=I|C=S|D=C</code>, SkalaKurang (bila beda); <code>*</code> = tidak dihitung</td></tr>
-        <tr><td>KRAEPELIN</td><td>Tidak perlu soal. Pengaturan <code>lajur=45;baris=60;detik=15</code></td><td>otomatis</td><td>PANKER, TIANKER, JANKER, HANKER</td></tr>
+        <tr><td>KRAEPELIN</td><td>Tidak perlu soal. Pengaturan <code>lajur=45;baris=60;detik=15;jeda=1.5</code> (jeda = detik masukan dikunci setelah PINDAH)</td><td>otomatis</td><td>PANKER, TIANKER, JANKER, HANKER</td></tr>
+        <tr><td>PAULI</td><td>Tidak perlu soal. DurasiDetik (mis. 3600) dan Pengaturan <code>baris=51;kolom=150;interval=180;koreksi=13-20;jeda=1.5</code> (51 angka = 50 penjumlahan per kolom; interval = detik antarperintah GARIS; koreksi = kolom yang diperiksa kesalahannya)</td><td>otomatis</td><td>JUMLAH, RATA, SALAH, DIKOREKSI, PERSEN_SALAH, SIMPANGAN, ARAH, TERTINGGI, TERENDAH, GARIS_TERLEWAT</td></tr>
       </table>
       <p style="margin-top:.8rem">Baris dengan <b>Contoh = Ya</b> tampil sebagai latihan sebelum waktu berjalan (tidak dinilai). Gambar: unggah ke Google Drive, bagikan "Siapa saja yang memiliki link", lalu tempel ID atau link-nya. <b>Jangan</b> menaruh soal di repositori GitHub.</p>
       <p><b>Norma</b>: satu baris per rentang skor: KodeTes, Skala (mis. <code>IST-SE</code>, <code>TOTAL</code>, <code>PANKER</code>), Kelompok (kosong, <code>Tingkat 1</code>, nama prodi, atau <code>Laki-laki</code>/<code>Perempuan</code>), Min, Max, Nilai, Kategori.</p>`;
@@ -547,12 +577,67 @@
   }
 
   // ================= AKUN =================
+  async function hapusTes(t) {
+    const ok = await Dialog.tanya('Hapus tes ' + t.nama + '?', '<p>Tes <b>' + esc(t.kode) + '</b> beserta ' + t.subtes.length + ' subtes, semua soal, dan normanya dihapus dari bank soal. ' +
+      'Hasil taruna yang sudah tersimpan tidak ikut terhapus.</p><p>Tindakan ini tidak dapat dibatalkan dari dasbor (soal perlu diimpor ulang bila ingin dipakai lagi).</p>', 'Hapus tes', 'Batal', true);
+    if (!ok) return;
+    try { const r = await api('hapusTes', { kodeTes: t.kode }, 'Menghapus…'); toast('Tes ' + t.kode + ' dihapus (' + r.soal + ' butir).', 'ok'); await muatData(); vBank(); } catch (e) { gagal(e); }
+  }
+
+  // ================= AKUN =================
+  async function kelolaAkun(wadah) {
+    wadah.innerHTML = '';
+    let daftar;
+    try { daftar = await api('daftarAkun', {}, false); } catch (e) { wadah.appendChild(el('p', { class: 'galat' }, e.message)); return; }
+    const tb = el('table', { class: 'tabel' });
+    tb.appendChild(el('tr', {}, ['Kode', 'Nama', 'Peran', 'Status', ''].map(h => el('th', {}, h))));
+    daftar.forEach(x => tb.appendChild(el('tr', {}, [
+      el('td', { class: 'tebal' }, x.kode), el('td', {}, x.nama),
+      el('td', {}, el('span', { class: 'lencana ' + (x.peran === 'Admin' ? 'kuning' : '') }, x.peran)),
+      el('td', { class: 'kecil' }, [x.aktif ? 'Aktif' : el('span', { class: 'redup' }, 'Nonaktif'), x.pinBawaan ? el('div', { style: 'color:var(--merah)' }, 'PIN masih 123456') : null]),
+      el('td', {}, el('button', { class: 'tombol kecil garis', onclick: () => formAkun(x, wadah) }, 'Ubah')),
+    ])));
+    wadah.appendChild(el('div', { class: 'gulir-x' }, tb));
+    wadah.appendChild(el('button', { class: 'tombol utama', style: 'margin-top:.8rem', onclick: () => formAkun(null, wadah) }, '+ Akun baru'));
+  }
+  async function formAkun(x, wadah) {
+    const baru = !x;
+    x = x || { kode: '', nama: '', peran: 'Psikolog', aktif: true };
+    const kode = el('input', { type: 'text', value: x.kode, disabled: baru ? null : 'disabled', placeholder: 'Mis. PSI01 atau inisial' });
+    const nama = el('input', { type: 'text', value: x.nama, placeholder: 'Nama lengkap dan gelar' });
+    const peran = el('select', {}, [['Psikolog', 'Psikolog — memantau, mengisi psikogram, mengambil hasil'], ['Admin', 'Admin — seluruh pengaturan aplikasi']]
+      .map(p => el('option', { value: p[0], selected: p[0] === x.peran ? 'selected' : null }, p[1])));
+    const aktif = el('input', { type: 'checkbox', checked: x.aktif ? 'checked' : null });
+    const pin = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: baru ? 'PIN awal, min. 6 angka' : 'Kosongkan bila tidak diganti' });
+    const f = el('div', {}, [
+      el('label', { class: 'isian' }, [el('span', {}, 'Kode akun (untuk masuk)'), kode]),
+      el('label', { class: 'isian' }, [el('span', {}, 'Nama'), nama]),
+      el('label', { class: 'isian' }, [el('span', {}, 'Peran'), peran]),
+      el('label', { class: 'isian' }, [el('span', {}, baru ? 'PIN awal' : 'PIN baru (reset)'), pin]),
+      el('label', { class: 'baris' }, [aktif, 'Akun aktif (dapat masuk)']),
+      el('p', { class: 'redup kecil' }, 'Sampaikan PIN awal secara langsung kepada pemilik akun dan minta ia menggantinya di menu Akun.'),
+    ]);
+    const ok = await Dialog.tampil({ judul: baru ? 'Akun baru' : 'Ubah akun ' + x.kode, isi: f, tombol: [{ teks: 'Batal', nilai: false }, { teks: 'Simpan', kelas: 'utama', nilai: true }] });
+    if (!ok) return;
+    try {
+      await api('simpanAkun', { akun: { kode: kode.value, nama: nama.value, peran: peran.value, aktif: aktif.checked, pin: pin.value } }, 'Menyimpan…');
+      toast('Akun tersimpan.', 'ok');
+      kelolaAkun(wadah);
+    } catch (e) { gagal(e); }
+  }
+
   function vAkun() {
     const v = $('#v-akun');
     v.innerHTML = '';
-    v.appendChild(el('div', { class: 'judul-bagian' }, el('h2', {}, 'Akun & data')));
+    v.appendChild(el('div', { class: 'judul-bagian' }, el('h2', {}, isAdmin() ? 'Akun & data' : 'Akun')));
     const db = A.data.db;
-    v.appendChild(el('div', { class: 'kartu' }, [
+    if (isAdmin()) {
+      const wAkun = el('div');
+      v.appendChild(el('div', { class: 'kartu' }, [el('h3', {}, 'Akun dasbor'),
+        el('p', { class: 'redup kecil' }, 'Admin mengatur seluruh aplikasi (sesi, bank soal, akun, impor). Psikolog hanya memantau pelaksanaan, mengisi psikogram, serta mengecek dan mengambil hasil.'), wAkun]));
+      kelolaAkun(wAkun);
+    }
+    if (isAdmin()) v.appendChild(el('div', { class: 'kartu' }, [
       el('h3', {}, 'Database Taruna'),
       el('p', {}, db.jumlah ? db.jumlah + ' taruna aktif terbaca dari ' + db.sumber + '.' : 'Database Taruna belum terbaca. Isi properti skrip DB_SHEET_ID dengan ID spreadsheet Reservasi Konseling.'),
       el('p', { class: 'redup kecil' }, 'Tingkat: ' + (db.tingkat.join(', ') || '-') + ' · Prodi: ' + (db.prodi.join(', ') || '-')),
@@ -566,7 +651,7 @@
         try { await api('gantiPin', { pinLama: lama.value, pinBaru: baru.value }, 'Menyimpan…'); lama.value = baru.value = ''; toast('PIN diganti.', 'ok'); } catch (e) { gagal(e); }
       } }, 'Simpan PIN'),
     ]));
-    v.appendChild(el('p', { class: 'redup kecil' }, 'Versi server ' + A.data.versi + '. Akun psikolog lain ditambahkan di lembar Psikolog (Kode, Nama, PIN, Aktif).'));
+    v.appendChild(el('p', { class: 'redup kecil' }, 'Versi server ' + A.data.versi + '.'));
   }
 
   // ================= MULAI =================
@@ -577,6 +662,7 @@
     $('#layar-dasbor').classList.remove('tersembunyi');
     $('#d-nama').textContent = A.nama;
     try { await muatData(); } catch (e) { return gagal(e); }
+    terapkanPeran();
     ganti('sesi');
   }
 

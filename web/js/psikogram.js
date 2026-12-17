@@ -27,7 +27,7 @@ const Psikogram = (function () {
     const berkas = el('input', { type: 'file', accept: '.xlsx,.xls', class: 'tersembunyi' });
     berkas.addEventListener('change', () => { if (berkas.files[0]) imporSeleksi(berkas.files[0], () => tampil(v)); berkas.value = ''; });
     v.appendChild(el('div', { class: 'judul-bagian' }, [el('h2', {}, 'Psikogram & riwayat'), el('div', { class: 'kanan' }, [
-      el('button', { class: 'tombol utama', onclick: () => berkas.click() }, 'Impor hasil seleksi (Excel)'), berkas,
+      (window.Dasbor && Dasbor.data() && Dasbor.data().peran === 'Psikolog') ? null : el('button', { class: 'tombol utama', onclick: () => berkas.click() }, 'Impor hasil seleksi (Excel)'), berkas,
     ])]));
     v.appendChild(el('p', { class: 'redup' }, 'Psikogram memakai 16 aspek dan skala 1–5 yang sama dengan laporan seleksi penerimaan, sehingga hasil seleksi, asesmen rutin, dan seleksi pengurus dapat dibandingkan dari waktu ke waktu.'));
 

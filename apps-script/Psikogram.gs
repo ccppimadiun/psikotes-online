@@ -111,7 +111,7 @@ function simpanPsikogram(d) {
 
 // Impor psikogram dari Excel (dibaca di peramban). d.baris: [{nit, nama, iq, aspek:{kode:nilai}, rekomendasi, catatan, lainnya}]
 function imporPsikogram(d) {
-  const a = admin_(d);
+  const a = adminSaja_(d);
   const sumber = String(d.sumber || '').trim();
   if (!sumber) throw new Error('Isi nama sumber data, mis. "Seleksi Penerimaan Angkatan XII (2025)".');
   const baris = Array.isArray(d.baris) ? d.baris : [];
@@ -243,7 +243,7 @@ function layarPeserta(d) {
 // ===================== IMPOR BANK SOAL =====================
 // d.data: {Tes:[{...}], Subtes:[...], Soal:[...], Norma:[...]} — baris untuk tes yang sama diganti seluruhnya.
 function imporBank(d) {
-  admin_(d);
+  adminSaja_(d);
   const data = d.data || {};
   const kodeTes = unik_((data.Tes || []).map(r => String(r.KodeTes || '').trim()));
   if (!kodeTes.length) throw new Error('Berkas tidak memuat lembar Tes.');

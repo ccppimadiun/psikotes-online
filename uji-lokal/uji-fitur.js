@@ -197,6 +197,49 @@ async function kerjakan(t, jawab) {
     }
     cek(all.mentah === ['Dp', 'Ag', 'Sa', 'Hn', 'Ca', 'Sh', 'Gi'].reduce((a, k) => a + cbiA(k), 0) && all.kategori, 'CBI overall ' + all.mentah + ' → ' + all.kategori);
   }
+  console.log('6. Peran akun, tujuan asesmen, hapus tes, Kraepelin & Pauli');
+  await harusGagal(api('simpanAkun', { t: T, akun: { kode: 'ADMIN', nama: 'Admin', peran: 'Psikolog' } }), /minimal satu akun Admin/, 'Admin terakhir tidak dapat diturunkan');
+  const ak = await api('simpanAkun', { t: T, akun: { kode: 'psi01', nama: 'Psikolog Satu', peran: 'Psikolog', pin: '654321' } });
+  cek(ak.baru && ak.kode === 'PSI01', 'Admin membuat akun psikolog');
+  const ps = await api('adminMasuk', { kode: 'PSI01', pin: '654321' });
+  cek(ps.peran === 'Psikolog', 'psikolog masuk dengan peran Psikolog');
+  const PT = ps.token;
+  const dps = await api('adminData', { t: PT });
+  cek(dps.peran === 'Psikolog' && dps.sesi.length > 0, 'psikolog melihat daftar sesi');
+  await harusGagal(api('simpanSesi', { t: PT, sesi: { nama: 'X', baterai: ['BIG5'] } }), /hanya untuk Admin/, 'psikolog tidak dapat membuat sesi');
+  await harusGagal(api('imporBank', { t: PT, data: { Tes: [{ KodeTes: 'X' }] } }), /hanya untuk Admin/, 'psikolog tidak dapat mengimpor bank soal');
+  await harusGagal(api('daftarAkun', { t: PT }), /hanya untuk Admin/, 'psikolog tidak dapat mengelola akun');
+  await harusGagal(api('hitungUlang', { t: PT, kodeSesi: s2.kode }), /hanya untuk Admin/, 'psikolog tidak dapat menghitung ulang');
+  const pp = await api('pantau', { t: PT, kodeSesi: s2.kode });
+  const hp = await api('hasilSesi', { t: PT, kodeSesi: s2.kode });
+  cek(!!pp && !!hp, 'psikolog dapat memantau dan mengambil hasil');
+  cek((await api('daftarAkun', { t: T })).some(x => x.kode === 'PSI01' && x.peran === 'Psikolog'), 'daftar akun untuk Admin');
+
+  const st = await api('simpanSesi', { t: T, sesi: { nama: 'Seleksi Tibtar', tujuan: 'Seleksi calon pengurus Tibtar 2027', baterai: ['KRAEPELIN', 'PAULI'], token: 'PLI001' } });
+  data = await api('adminData', { t: T });
+  cek(data.sesi.find(x => x.kode === st.kode).tujuan === 'Seleksi calon pengurus Tibtar 2027', 'tujuan asesmen bebas tersimpan');
+  await harusGagal(api('hapusTes', { t: T, kodeTes: 'PAULI' }), /masih dipakai sesi/, 'tes yang dipakai sesi terbuka tidak dapat dihapus');
+  const hd = await api('hapusTes', { t: T, kodeTes: 'CFIT3' });
+  data = await api('adminData', { t: T });
+  cek(hd.tes === 1 && hd.subtes === 4 && !data.tes.some(t => t.kode === 'CFIT3'), 'tes yang tidak dipakai dihapus beserta subtesnya');
+
+  const m6 = await api('masuk', { nit: '241004', token: 'PLI001', perangkat: 'f1' });
+  const kr = await api('mulaiSubtes', { t: m6.token, kode: 'KRAEP' });
+  cek(kr.jeda === 1.5 && kr.durasi === Math.round(45 * 15 + 44 * 1.5), 'Kraepelin: jeda 1,5 detik antarlajur, durasi ' + kr.durasi + ' detik');
+  await api('selesaiSubtes', { t: m6.token, kode: 'KRAEP', jawaban: {}, pelanggaran: 0 });
+  const pa = await api('mulaiSubtes', { t: m6.token, kode: 'PAULI-1' });
+  cek(pa.lajur.length === 150 && pa.lajur[0].length === 51 && pa.interval === 180 && pa.durasi === 3600 && pa.jeda === 1.5,
+    'Pauli: 50 penjumlahan per kolom, garis tiap 3 menit selama 60 menit (20 perintah), jeda 1,5 detik');
+  const benar = d => { let a = ''; for (let i = 0; i < d.length - 1; i++) a += String((Number(d[i]) + Number(d[i + 1])) % 10); return a; };
+  const salahkan = a => a.split('').map(x => String((Number(x) + 1) % 10)).join('');
+  // Kolom 1 penuh benar, kolom 2 berisi 5 salah (tidak dikoreksi), kolom 13 berisi 10 salah (dikoreksi).
+  const jp = { 0: benar(pa.lajur[0]), 1: salahkan(benar(pa.lajur[1]).slice(0, 5)), 12: salahkan(benar(pa.lajur[12]).slice(0, 10)), ga: [20, 40], gm: [18, null] };
+  await api('selesaiSubtes', { t: m6.token, kode: 'PAULI-1', jawaban: jp, pelanggaran: 0 });
+  const hpa = await api('detailPeserta', { t: T, kodeSesi: st.kode, nit: '241004' });
+  const sk = n => ((hpa.tes.find(t => t.kode === 'PAULI') || { skala: [] }).skala.find(x => x.skala === n) || {}).mentah;
+  cek(sk('JUMLAH') === 65 && sk('SALAH') === 10 && sk('DIKOREKSI') === 10, 'Pauli: 65 jawaban, salah hanya dihitung di kolom 13–20 (10 dari 10 dikoreksi)');
+  cek(sk('GARIS_TERLEWAT') === 1 && sk('TERTINGGI') === 25, 'Pauli: garis taruna dipakai (18), garis terlewat diganti catatan sistem (40)');
+
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');
   process.exit(gagal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -43,7 +43,7 @@ function validasi_() {
   daftar(ss.getSheetByName('Subtes'), 'Acak', ['Ya', 'Tidak']);
   daftar(ss.getSheetByName('Soal'), 'Contoh', ['Ya', 'Tidak']);
   daftar(ss.getSheetByName('Psikolog'), 'Aktif', ['Ya', 'Tidak']);
-  daftar(ss.getSheetByName('Sesi'), 'Jenis', JENIS_ASESMEN);
+  daftar(ss.getSheetByName('Psikolog'), 'Peran', PERAN);
   daftar(ss.getSheetByName('Sesi'), 'Pengawasan', PENGAWASAN);
 }
 
@@ -56,12 +56,18 @@ function isiAwal_(nama, sh) {
   if (nama === 'Soal' || nama === 'Subtes') sh.getRange(2, 1, baris.length, kolom.length).setWrap(true).setVerticalAlignment('top');
 }
 
+const INSTRUKSI_PAULI = 'Anda akan melihat kolom-kolom angka. Jumlahkan dua angka yang berdekatan, MULAI DARI ATAS ke bawah, dan ketik ANGKA SATUAN hasilnya saja.\n' +
+  'Contoh: 7 + 8 = 15, ketik 5. 3 + 4 = 7, ketik 7. Bila satu kolom habis, kolom berikutnya muncul otomatis.\n' +
+  'Sesekali terdengar dan tampak perintah "GARIS". Saat itu berhentilah sejenak dan tekan tombol ENTER (atau SPASI) pada keyboard, ' +
+  'atau tombol GARIS di layar bila memakai HP/tablet. Sebuah garis merah akan muncul di bawah jawaban terakhir Anda, seperti menggaris di kertas. ' +
+  'Angka tidak dapat diketik sampai Anda menekan GARIS.\n' +
+  'Kerjakan terus secepat dan seteliti mungkin sampai tes berhenti sendiri. Jawaban yang sudah diketik tidak dapat diubah.';
+
 function DATA_AWAL_() {
   const tes = [
-    ['DEMO-INT', 'Contoh Tes Inteligensi (demo)', 'Inteligensi', 'Contoh format pilihan ganda & isian. Ganti/aktifkan IST atau CFIT setelah soalnya diisi.', 'Ya'],
-    ['KRAEPELIN', 'Tes Kraepelin', 'Sikap Kerja', 'Deret angka dibuat otomatis. Sesuaikan lajur/baris/detik di kolom Pengaturan dengan pedoman yang Anda pakai.', 'Ya'],
+    ['KRAEPELIN', 'Tes Kraepelin', 'Sikap Kerja', 'Deret angka dibuat otomatis. Sesuaikan lajur/baris/detik/jeda di kolom Pengaturan dengan pedoman yang Anda pakai.', 'Ya'],
+    ['PAULI', 'Tes Pauli', 'Sikap Kerja', 'Deret angka dibuat otomatis, dikerjakan dari atas ke bawah. Taruna menekan GARIS setiap ada perintah. Atur durasi (DurasiDetik) dan interval garis di kolom Pengaturan.', 'Ya'],
     ['BIG5', 'Inventori Big Five (IPIP-BFM-50)', 'Kepribadian', 'Item IPIP berlisensi domain publik (ipip.ori.org). Terjemahan kerja: telaah dan uji coba sebelum dipakai untuk keputusan.', 'Ya'],
-    ['DEMO-LEAD', 'Contoh Inventori Gaya Kepemimpinan (demo)', 'Kepemimpinan', 'Contoh format pilihan berpasangan dan paling/kurang sesuai. Bukan alat ukur baku.', 'Ya'],
     ['IST', 'Intelligenz Struktur Test (IST)', 'Inteligensi', 'Kerangka 9 subtes. Isi soal, gambar, dan kunci dari manual; isi Norma; lalu ubah Aktif = Ya.', 'Tidak'],
     ['CFIT3', 'Culture Fair Intelligence Test Skala 3', 'Inteligensi', 'Kerangka 4 subtes bergambar. Isi soal & kunci; lalu Aktif = Ya.', 'Tidak'],
     ['EPPS', 'Edwards Personal Preference Schedule', 'Kepribadian', 'Pilihan berpasangan. Kolom Skala per soal: A=kode|B=kode.', 'Tidak'],
@@ -96,22 +102,16 @@ function DATA_AWAL_() {
     'Anda dapat berpindah soal lewat tombol nomor. Soal yang ditandai "Ragu" tetap dinilai.\n' +
     'Waktu berjalan sejak Anda menekan tombol Mulai. Bila waktu habis, jawaban tersimpan dikirim otomatis.';
   const sub = [
-    ['DEMO-INT', 'DEMO-INT-1', 1, 'Penalaran Umum', 'PG', 180, instrPg, '', '', 'Ya', ''],
-    ['DEMO-INT', 'DEMO-INT-2', 2, 'Hitungan & Persamaan Kata', 'ISIAN', 240,
-      'Ketik jawaban Anda pada kotak isian. Untuk soal hitungan, tulis angkanya saja.\nUntuk soal persamaan kata, tulis SATU kata yang paling tepat mewakili persamaan kedua kata.', '', '', 'Tidak', ''],
     ['KRAEPELIN', 'KRAEP', 1, 'Tes Kraepelin', 'KRAEPELIN', '',
       'Pada setiap lajur terdapat deretan angka. Jumlahkan dua angka yang berdekatan, MULAI DARI BAWAH ke atas, dan ketik ANGKA SATUAN hasilnya saja.\n' +
       'Contoh: 7 + 8 = 15, ketik 5. 3 + 4 = 7, ketik 7.\n' +
       'Kerjakan secepat dan seteliti mungkin. Bila terdengar/tampak perintah "PINDAH", lajur akan berganti otomatis; lanjutkan dari bawah lajur berikutnya.\n' +
-      'Jawaban yang sudah diketik tidak dapat diubah.', '', '', 'Tidak', 'lajur=45;baris=60;detik=15'],
+      'Jawaban yang sudah diketik tidak dapat diubah. Setelah PINDAH ada jeda sejenak sebelum lajur baru dapat diisi.', '', '', 'Tidak', 'lajur=45;baris=60;detik=15;jeda=1.5'],
+    ['PAULI', 'PAULI-1', 1, 'Tes Pauli', 'PAULI', 3600, INSTRUKSI_PAULI, '', '', 'Tidak', 'baris=51;kolom=150;interval=180;koreksi=13-20;jeda=1.5'],
     ['BIG5', 'BIG5-1', 1, 'Inventori Kepribadian', 'LIKERT', 900,
       'Berikut adalah pernyataan tentang perilaku sehari-hari. Pilih seberapa sesuai setiap pernyataan dengan diri Anda yang SEBENARNYA saat ini, bukan yang Anda harapkan.\n' +
       'Tidak ada jawaban benar atau salah. Jawablah dengan jujur dan jangan terlalu lama memikirkan satu pernyataan.', '', '', 'Tidak',
       'skala=5;label=Sangat tidak sesuai|Tidak sesuai|Netral|Sesuai|Sangat sesuai'],
-    ['DEMO-LEAD', 'DEMO-LEAD-1', 1, 'Pilihan Berpasangan', 'PASANGAN', 300,
-      'Setiap nomor berisi dua pernyataan (A dan B). Pilih SATU pernyataan yang paling menggambarkan diri Anda ketika memimpin kelompok, walaupun keduanya terasa sesuai atau tidak sesuai.', '', '', 'Tidak', ''],
-    ['DEMO-LEAD', 'DEMO-LEAD-2', 2, 'Paling & Kurang Sesuai', 'MOSTLEAST', 300,
-      'Setiap nomor berisi empat pernyataan. Pilih SATU yang PALING sesuai (P) dan SATU yang PALING TIDAK sesuai (K) dengan diri Anda. P dan K tidak boleh pada pernyataan yang sama.', '', '', 'Tidak', ''],
     ['IST', 'IST-SE', 1, 'SE — Melengkapi Kalimat', 'PG', 360, instrPg, '', '', 'Tidak', ''],
     ['IST', 'IST-WA', 2, 'WA — Memilih Kata', 'PG', 360, instrPg, '', '', 'Tidak', ''],
     ['IST', 'IST-AN', 3, 'AN — Analogi', 'PG', 420, instrPg, '', '', 'Tidak', ''],
@@ -138,19 +138,6 @@ function DATA_AWAL_() {
     ['A', 'B', 'C', 'D', 'E'].forEach((h, i) => { o[h] = opsi && opsi[i] !== undefined ? opsi[i] : ''; });
     soal.push(o);
   };
-  // --- Demo inteligensi (soal buatan sendiri, bukan dari alat tes baku) ---
-  tambah('DEMO-INT-1', 'C1', true, '1, 3, 5, 7, ...\nBilangan berikutnya adalah', ['8', '9', '10', '11', '12'], 'B');
-  tambah('DEMO-INT-1', 1, false, '2, 4, 8, 16, ...\nBilangan berikutnya adalah', ['24', '30', '32', '34', '36'], 'C');
-  tambah('DEMO-INT-1', 2, false, 'KERETA : REL = KAPAL : ...', ['Pelabuhan', 'Laut', 'Jangkar', 'Nakhoda', 'Dermaga'], 'B');
-  tambah('DEMO-INT-1', 3, false, '3, 6, 5, 10, 9, ...\nBilangan berikutnya adalah', ['8', '12', '18', '17', '20'], 'C');
-  tambah('DEMO-INT-1', 4, false, 'Manakah yang TIDAK termasuk kelompoknya?', ['Masinis', 'Kondektur', 'Teknisi', 'Stasiun', 'Pramugara'], 'D');
-  tambah('DEMO-INT-1', 5, false, 'Semua taruna mengikuti apel pagi. Andi adalah taruna. Maka ...',
-    ['Andi kadang-kadang mengikuti apel pagi', 'Andi mengikuti apel pagi', 'Andi tidak wajib apel pagi', 'Belum dapat dipastikan', 'Andi memimpin apel pagi'], 'B');
-  tambah('DEMO-INT-2', 'C1', true, '5 + 7 = ...', [], '12');
-  tambah('DEMO-INT-2', 1, false, 'Kereta berangkat pukul 07.15 dan tiba pukul 09.45. Berapa menit lama perjalanannya?', [], '150');
-  tambah('DEMO-INT-2', 2, false, 'Hasil dari 12 + 15 × 2 adalah ...', [], '42');
-  tambah('DEMO-INT-2', 3, false, 'Apa persamaan dari MAWAR dan MELATI?', [], 'bunga=2|tanaman=1');
-  tambah('DEMO-INT-2', 4, false, 'Apa persamaan dari REL dan JALAN RAYA?', [], 'prasarana=2|lintasan=2|jalur=2|transportasi=1|jalan=1');
 
   // --- IPIP Big-Five Factor Markers 50 butir (domain publik), terjemahan kerja ---
   // Skala: EKS=Ekstraversi, KER=Keramahan, KES=Kesungguhan, STE=Stabilitas Emosi, INT=Intelek/Imajinasi.
@@ -209,20 +196,9 @@ function DATA_AWAL_() {
   tambah('BIG5-1', 'C1', true, 'Saya suka makanan yang manis.', [], '', '', '');
   ipip.forEach((x, i) => tambah('BIG5-1', i + 1, false, x[0], [], x[2], x[1]));
 
-  // --- Demo kepemimpinan (pernyataan buatan sendiri) ---
-  tambah('DEMO-LEAD-1', 'C1', true, '', ['Saya lebih suka bekerja pada pagi hari.', 'Saya lebih suka bekerja pada sore hari.']);
-  tambah('DEMO-LEAD-1', 1, false, '', ['Saya memastikan setiap anggota tim tahu target yang harus dicapai.', 'Saya memastikan setiap anggota tim merasa nyaman dalam kelompok.'], '', 'A=TUGAS|B=HUBUNGAN');
-  tambah('DEMO-LEAD-1', 2, false, '', ['Saya mengajak anggota berdiskusi sebelum memutuskan.', 'Saya memutuskan dengan cepat lalu memberi arahan yang jelas.'], '', 'A=PARTISIPATIF|B=DIREKTIF');
-  tambah('DEMO-LEAD-1', 3, false, '', ['Saya memperhatikan masalah pribadi anggota yang memengaruhi kerjanya.', 'Saya memeriksa kemajuan pekerjaan secara berkala.'], '', 'A=HUBUNGAN|B=TUGAS');
-  tambah('DEMO-LEAD-1', 4, false, '', ['Saya mencontohkan langsung cara mengerjakan tugas.', 'Saya mempercayakan kepada anggota cara menyelesaikan tugasnya.'], '', 'A=DIREKTIF|B=PARTISIPATIF');
-  const peta = 'A=TEGAS|B=PERSUASIF|C=STABIL|D=CERMAT';
-  tambah('DEMO-LEAD-2', 'C1', true, '', ['Suka olahraga', 'Suka musik', 'Suka membaca', 'Suka memasak']);
-  tambah('DEMO-LEAD-2', 1, false, '', ['Berani mengambil keputusan', 'Mudah bergaul', 'Sabar menghadapi orang', 'Teliti dalam bekerja'], '', peta);
-  tambah('DEMO-LEAD-2', 2, false, '', ['Senang dengan tantangan', 'Bersemangat dan ekspresif', 'Setia pada tim', 'Mengikuti prosedur'], '', peta);
-  tambah('DEMO-LEAD-2', 3, false, '', ['Langsung pada pokok persoalan', 'Pandai meyakinkan orang', 'Tenang dalam tekanan', 'Menganalisis sebelum bertindak'], '', peta);
 
   return {
-    Psikolog: [{ Kode: 'ADMIN', Nama: 'Administrator Psikotes', PIN: '123456', Aktif: 'Ya' }],
+    Psikolog: [{ Kode: 'ADMIN', Nama: 'Administrator Psikotes', PIN: '123456', Aktif: 'Ya', Peran: 'Admin' }],
     Tes: tes, Subtes: sub, Soal: soal, Aspek: aspek,
   };
 }

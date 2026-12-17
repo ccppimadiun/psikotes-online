@@ -116,7 +116,7 @@
         el('span', { class: 'nomor' }, u.status === 'selesai' ? '✓' : String(i + 1)),
         el('div', { class: 'isi-penuh' }, [
           el('div', { class: 'nama' }, u.namaTes + (u.namaTes === u.nama ? '' : ' — ' + u.nama)),
-          el('div', { class: 'redup kecil' }, u.kategori + ' · ' + formatMenit(u.durasi)),
+          el('div', { class: 'redup kecil' }, u.kategori + (u.jenis === 'PAULI' ? '' : ' · ' + formatMenit(u.durasi))),
         ]),
         u.status === 'selesai' ? el('span', { class: 'lencana hijau' }, 'Selesai') : null,
       ]));
@@ -145,14 +145,16 @@
     layar('layar-instruksi');
     $('#i-nama').textContent = f.nama;
     $('#i-tes').textContent = f.namaTes + ' · ' + f.kategori;
-    $('#i-durasi').textContent = f.durasi ? formatMenit(f.durasi) : 'Tanpa batas';
+    $('#i-durasi').textContent = f.jenis === 'PAULI' ? 'Pauli' : f.durasi ? formatMenit(f.durasi) : 'Tanpa batas';
     let teks = f.instruksi || '';
     if (f.jenis === 'KRAEPELIN') teks += '\n\nJumlah lajur: ' + f.jumlahSoal + ', waktu per lajur: ' + (f.atur.detik || 15) + ' detik.';
+    else if (f.jenis === 'PAULI') teks += '\n\nTOMBOL GARIS: tekan ENTER atau SPASI pada keyboard (di HP/tablet: tombol GARIS di layar). Cobalah pada latihan di bawah.';
     else teks += '\n\nJumlah soal: ' + f.jumlahSoal + '.' + (f.materiDetik ? ' Sebelum soal muncul, Anda diberi waktu ' + formatMenit(f.materiDetik) + ' untuk menghafal materi.' : '');
     $('#i-teks').textContent = teks.trim();
     const wadah = $('#i-contoh');
     wadah.innerHTML = '';
     if (f.jenis === 'KRAEPELIN') return latihanKraepelin(wadah);
+    if (f.jenis === 'PAULI') return latihanKraepelin(wadah, true);
     f.contoh.forEach((q, i) => {
       const blok = el('div', { class: 'contoh-blok' }, el('div', { class: 'label-contoh' }, 'Contoh ' + (f.contoh.length > 1 ? i + 1 : '')));
       const badan = el('div');
@@ -194,6 +196,7 @@
     $('#tanda-air').classList.remove('tersembunyi');
     jalankanWaktu();
     if (d.jenis === 'KRAEPELIN') return mulaiKraepelin();
+    if (d.jenis === 'PAULI') return mulaiPauli();
     if (d.materiMs > 0 && d.materi) return tampilMateri(d);
     tampilSoal();
   }
@@ -202,7 +205,7 @@
     hentikanWaktu();
     const perbarui = () => {
       const sisa = S.batas - Date.now();
-      const teks = S.data.tanpaWaktu ? 'Bebas' : formatDurasi(sisa / 1000);
+      const teks = S.data.jenis === 'PAULI' ? '' : S.data.tanpaWaktu ? 'Bebas' : formatDurasi(sisa / 1000);
       ['#s-waktu', '#k-waktu', '#h-waktu'].forEach(s => {
         const e = $(s);
         e.textContent = teks;
@@ -312,6 +315,7 @@
     S.mengirim = true; S.aktif = false;
     hentikanWaktu();
     hentikanKraepelin();
+    hentikanPauli();
     simpanLokal();
     memuat(true, otomatis ? 'Waktu habis. Mengirim jawaban…' : 'Mengirim jawaban…');
     let r, coba = 0;
@@ -348,7 +352,7 @@
     layar('layar-jeda');
     $('#j-judul').textContent = 'Subtes selesai';
     $('#j-teks').innerHTML = 'Berikutnya: <b>' + esc(berikut.namaTes + (berikut.namaTes === berikut.nama ? '' : ' — ' + berikut.nama)) +
-      '</b><br>' + esc(berikut.kategori + ' · ' + formatMenit(berikut.durasi)) + '<br><span class="kecil">Tersisa ' + sisa + ' subtes. Tarik napas sejenak, lalu lanjutkan.</span>';
+      '</b><br>' + esc(berikut.kategori + (berikut.jenis === 'PAULI' ? '' : ' · ' + formatMenit(berikut.durasi))) + '<br><span class="kecil">Tersisa ' + sisa + ' subtes. Tarik napas sejenak, lalu lanjutkan.</span>';
   }
 
   function selesaiSemua() {
@@ -422,6 +426,21 @@
     } catch (e) { /* tanpa suara */ }
   }
 
+  // Perintah lisan (PINDAH / GARIS) dengan suara bawaan peramban; bunyi tetap diputar bila suara tidak tersedia.
+  function ucap(teks) {
+    try {
+      if (!window.speechSynthesis) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(teks);
+      u.lang = 'id-ID'; u.rate = 1.05; u.volume = 1;
+      const v = speechSynthesis.getVoices().find(x => /^id/i.test(x.lang));
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    } catch (e) { /* tanpa suara */ }
+  }
+  function perintah(teks) { bunyi(); setTimeout(() => ucap(teks), 120); }
+  if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => speechSynthesis.getVoices()); }
+
   // Menggambar potongan lajur di sekitar posisi aktif. a = jawaban (dari bawah), cek = fungsi(i) -> true/false/null
   function gambarLajur(wadah, d, a, cek) {
     const L = d.length, pos = a.length;
@@ -452,30 +471,39 @@
     });
   }
 
-  function latihanKraepelin(wadah) {
+  function latihanKraepelin(wadah, pauli) {
     let d = '';
     for (let i = 0; i < 9; i++) d += String(1 + Math.floor(Math.random() * 9));
     let a = '';
+    const garis = [];
     const blok = el('div', { class: 'contoh-blok' }, el('div', { class: 'label-contoh' }, 'Latihan (tidak dinilai)'));
     const kisi = el('div', { class: 'dua-kolom' });
     const kol = el('div', { class: 'kraep-kolom' });
     const kanan = el('div');
     const papan = el('div', { class: 'papan-tik' });
-    const umpan = el('div', { class: 'umpan' }, 'Jumlahkan dua angka yang ditebalkan (mulai dari bawah), ketik angka satuannya.');
+    const umpan = el('div', { class: 'umpan' }, 'Jumlahkan dua angka yang ditebalkan (mulai dari ' + (pauli ? 'atas' : 'bawah') + '), ketik angka satuannya.');
     kanan.appendChild(papan);
+    if (pauli) kanan.appendChild(el('button', { type: 'button', class: 'tombol aksen blok', style: 'margin-top:.5rem', onclick: () => {
+      if (a.length && garis.indexOf(a.length) < 0) garis.push(a.length);
+      umpan.className = 'umpan ok';
+      umpan.textContent = 'Garis dibuat di bawah jawaban terakhir. Pada tes sebenarnya, tekan GARIS hanya saat ada perintah.';
+      gambar();
+    } }, 'GARIS (latihan)'));
     kanan.appendChild(umpan);
     kisi.appendChild(kol);
     kisi.appendChild(kanan);
     blok.appendChild(kisi);
     wadah.appendChild(blok);
-    const benar = i => Number(a[i]) === (Number(d[d.length - 1 - i]) + Number(d[d.length - 2 - i])) % 10;
-    const gambar = () => gambarLajur(kol, d, a, benar);
+    const benar = pauli ? i => Number(a[i]) === (Number(d[i]) + Number(d[i + 1])) % 10
+      : i => Number(a[i]) === (Number(d[d.length - 1 - i]) + Number(d[d.length - 2 - i])) % 10;
+    const gambar = () => (pauli ? gambarKolomPauli(kol, d, a, benar, garis) : gambarLajur(kol, d, a, benar));
     const ketik = x => {
       if (a.length >= d.length - 1) return;
       a += x;
       const ok = benar(a.length - 1);
       umpan.className = 'umpan ' + (ok ? 'ok' : 'tidak');
-      umpan.textContent = a.length >= d.length - 1 ? 'Latihan selesai. Pada tes sebenarnya lajur berganti otomatis.' : ok ? 'Tepat. Lanjutkan ke atas.' : 'Kurang tepat. Ingat: ketik angka satuannya saja.';
+      umpan.textContent = a.length >= d.length - 1 ? (pauli ? 'Latihan selesai. Pada tes sebenarnya kolom berikutnya muncul otomatis.' : 'Latihan selesai. Pada tes sebenarnya lajur berganti otomatis.')
+        : ok ? (pauli ? 'Tepat. Lanjutkan ke bawah.' : 'Tepat. Lanjutkan ke atas.') : 'Kurang tepat. Ingat: ketik angka satuannya saja.';
       gambar();
     };
     papanTik(papan, ketik);
@@ -485,7 +513,13 @@
 
   function mulaiKraepelin() {
     const d = S.data;
-    K.lajur = d.lajur; K.detik = d.detik; K.n = d.lajur.length; K.j = -1;
+    K.lajur = d.lajur; K.detik = d.detik; K.n = d.lajur.length; K.j = -1; K.kunci = false;
+    K.jeda = Math.max(0, Number(d.jeda) || 0) * 1000;
+    $('#k-label').textContent = 'Lajur';
+    $('#k-garis').classList.add('tersembunyi');
+    $('#k-waktu').classList.remove('tersembunyi');
+    $('#k-bilah').parentNode.classList.remove('tersembunyi');
+    $('#k-pindah').textContent = 'PINDAH!';
     K.t0 = Date.now() - (d.durasi * 1000 - d.sisaMs);
     K.latihan = null;
     layar('layar-kraep');
@@ -497,35 +531,38 @@
   }
   function hentikanKraepelin() { clearInterval(K.tik); K.tik = null; }
 
+  // Tiap lajur: K.detik detik kerja, lalu jeda K.jeda ms. Saat jeda lajur berikutnya sudah tampil
+  // tetapi ketikan diabaikan, agar ketikan yang masih tertuju ke lajur lama tidak masuk ke lajur baru.
   function tikKraepelin() {
-    const lewat = Date.now() - K.t0, per = K.detik * 1000;
-    const j = Math.floor(lewat / per);
-    if (j >= K.n) { if (S.aktif) kirimSelesai(true); return; }
-    if (j !== K.j) {
+    const lewat = Date.now() - K.t0, per = K.detik * 1000, siklus = per + K.jeda;
+    const j = Math.floor(lewat / siklus), dalam = lewat - j * siklus;
+    const jeda = dalam >= per;
+    const aktif = jeda ? j + 1 : j;
+    if (aktif >= K.n) { if (S.aktif) kirimSelesai(true); return; }
+    if (aktif !== K.j) {
       const pindah = K.j >= 0;
-      K.j = j;
+      K.j = aktif;
       if (pindah) {
-        bunyi();
-        const p = $('#k-pindah');
-        p.classList.add('tampil');
-        setTimeout(() => p.classList.remove('tampil'), 600);
-        if (j % 4 === 0) simpanServer();
+        perintah('Pindah');
+        if (aktif % 4 === 0) simpanServer();
       }
       gambarKraepelin();
     }
-    $('#k-bilah').style.width = (100 - ((lewat % per) / per) * 100) + '%';
+    if (jeda !== K.kunci) { K.kunci = jeda; gambarKraepelin(); }
+    $('#k-pindah').classList.toggle('tampil', jeda || (dalam < 600 && K.j > 0));
+    $('#k-bilah').style.width = (jeda ? 100 : 100 - (dalam / per) * 100) + '%';
   }
 
   function gambarKraepelin() {
     const d = K.lajur[K.j], a = String(S.jawaban[K.j] || '');
     $('#k-lajur').textContent = (K.j + 1) + ' / ' + K.n;
     $('#k-info').textContent = 'Lajur ' + (K.j + 1) + ' dari ' + K.n + ' · ' + K.detik + ' detik per lajur';
-    $('#k-pesan').textContent = a.length >= d.length - 1 ? 'Lajur ini sudah penuh. Tunggu perintah PINDAH.' : 'Jumlahkan dua angka yang ditebalkan, ketik angka satuannya.';
+    $('#k-pesan').textContent = K.kunci ? 'Bersiap — lajur baru dimulai sebentar lagi.' : a.length >= d.length - 1 ? 'Lajur ini sudah penuh. Tunggu perintah PINDAH.' : 'Jumlahkan dua angka yang ditebalkan, ketik angka satuannya.';
     gambarLajur($('#k-kolom'), d, a);
   }
 
   function ketikKraepelin(x) {
-    if (!S.aktif || K.j < 0) return;
+    if (!S.aktif || K.j < 0 || K.kunci) return;
     const d = K.lajur[K.j], a = String(S.jawaban[K.j] || '');
     if (a.length >= d.length - 1) return;
     S.jawaban[K.j] = a + x;
@@ -534,9 +571,119 @@
     gambarKraepelin();
   }
 
+  // ---------- Pauli ----------
+  // Kolom dikerjakan dari ATAS ke bawah, berlanjut ke kolom berikutnya tanpa perintah pindah.
+  // Setiap interval terdengar perintah GARIS; taruna menekan tombol GARIS (Enter/spasi) seperti menggaris di kertas.
+  // S.jawaban.ga = jumlah jawaban saat perintah (catatan sistem), S.jawaban.gm = saat taruna menekan GARIS.
+  const P = { tik: null, aktif: false };
+  function totalPauli() { let n = 0; for (let j = 0; j < P.lajur.length; j++) n += String(S.jawaban[j] || '').length; return n; }
+  function kolomPauli() {
+    for (let j = 0; j < P.lajur.length; j++) if (String(S.jawaban[j] || '').length < P.lajur[j].length - 1) return j;
+    return P.lajur.length - 1;
+  }
+  function gambarKolomPauli(wadah, d, a, cek, garis) {
+    const L = d.length, pos = a.length;
+    const hp = window.innerWidth < 900;
+    const awal = Math.max(0, pos - (hp ? 3 : 7)), akhir = Math.min(L - 1, awal + (hp ? 5 : 10));
+    wadah.innerHTML = '';
+    for (let r = awal; r <= akhir; r++) {
+      const ada = pos < L - 1 && (r === pos || r === pos + 1);
+      const baris = el('div', { class: 'kraep-baris' + (ada ? ' pasangan-aktif' : '') });
+      baris.appendChild(el('div', { class: 'kraep-angka' }, d[r]));
+      if (r < pos) {
+        const b = cek ? cek(r) : null;
+        const sel = el('div', { class: 'kraep-jawab', style: b === false ? 'color:var(--merah)' : b === true ? 'color:var(--hijau)' : '' }, a[r]);
+        if (garis && garis.indexOf(r + 1) >= 0) sel.classList.add('pauli-garis');
+        baris.appendChild(sel);
+      } else if (r === pos && pos < L - 1) {
+        baris.appendChild(el('div', { class: 'kraep-kursor' }));
+      }
+      wadah.appendChild(baris);
+    }
+  }
+  function mulaiPauli() {
+    const d = S.data;
+    P.lajur = d.lajur; P.interval = (Number(d.interval) || 180) * 1000;
+    P.t0 = Date.now() - (d.durasi * 1000 - d.sisaMs);
+    S.jawaban.ga = Array.isArray(S.jawaban.ga) ? S.jawaban.ga : [];
+    S.jawaban.gm = Array.isArray(S.jawaban.gm) ? S.jawaban.gm : [];
+    P.aktif = true;
+    K.latihan = null;
+    layar('layar-kraep');
+    $('#k-nama').textContent = d.nama;
+    $('#k-label').textContent = 'Kolom';
+    $('#k-garis').classList.remove('tersembunyi');
+    $('#k-waktu').classList.add('tersembunyi');                // waktu tidak ditampilkan pada Pauli
+    $('#k-bilah').parentNode.classList.add('tersembunyi');
+    P.jeda = Math.max(0, Number(d.jeda) || 0) * 1000;
+    $('#k-pindah').textContent = 'GARIS!';
+    papanTik($('#k-papan'), ketikPauli);
+    clearInterval(P.tik);
+    P.tik = setInterval(tikPauli, 200);
+    tikPauli();
+    gambarPauli();
+  }
+  function hentikanPauli() { clearInterval(P.tik); P.tik = null; P.aktif = false; }
+  function tikPauli() {
+    const lewat = Date.now() - P.t0;
+    const ke = Math.floor(lewat / P.interval); // jumlah perintah GARIS yang seharusnya sudah diberikan
+    const ga = S.jawaban.ga;
+    if (ke > ga.length && lewat < S.data.durasi * 1000) {
+      const n = totalPauli();
+      while (ga.length < ke) { ga.push(n); S.jawaban.gm.push(null); }
+      S.kotor = true; simpanLokal(); simpanServer();
+      perintah('Garis');
+      P.tunggu = Date.now();
+      gambarPauli();
+    }
+    const menunggu = ga.length && S.jawaban.gm[ga.length - 1] === null;
+    $('#k-pindah').classList.toggle('tampil', !!menunggu || Date.now() - (P.tunggu || 0) < P.jeda);
+    $('#k-garis').classList.toggle('menunggu', !!menunggu);
+  }
+  // Setelah perintah GARIS, angka terkunci sampai taruna menekan GARIS dan jeda minimal berlalu.
+  function terkunciPauli() {
+    const i = S.jawaban.ga.length - 1;
+    return i >= 0 && (S.jawaban.gm[i] === null || Date.now() - (P.tunggu || 0) < P.jeda);
+  }
+  function garisPauli() {
+    if (!P.aktif || !S.aktif) return;
+    const gm = S.jawaban.gm, i = S.jawaban.ga.length - 1;
+    if (i < 0 || gm[i] !== null) { toast('Tekan GARIS hanya ketika ada perintah GARIS.', 'info'); return; }
+    gm[i] = totalPauli();
+    S.kotor = true; simpanLokal();
+    gambarPauli();
+    // Kunci dibuka otomatis setelah jeda minimal berlalu.
+    setTimeout(gambarPauli, Math.max(0, P.jeda - (Date.now() - (P.tunggu || 0))) + 50);
+  }
+  function gambarPauli() {
+    const j = kolomPauli(), d = P.lajur[j], a = String(S.jawaban[j] || '');
+    let awal = 0;
+    for (let x = 0; x < j; x++) awal += String(S.jawaban[x] || '').length;
+    const garis = S.jawaban.gm.filter(m => m !== null && m > awal && m <= awal + a.length).map(m => m - awal);
+    const ke = S.jawaban.ga.length;
+    const menunggu = ke && S.jawaban.gm[ke - 1] === null;
+    $('#k-lajur').textContent = String(j + 1);
+    $('#k-info').textContent = 'Kolom ' + (j + 1) + ' · tanda garis: ENTER / SPASI';
+    $('#k-pesan').textContent = menunggu ? 'Perintah GARIS! Tekan ENTER atau SPASI (atau tombol GARIS), lalu lanjutkan.'
+      : 'Jumlahkan dua angka yang ditebalkan dari atas ke bawah, ketik angka satuannya. Saat perintah GARIS: tekan ENTER/SPASI.';
+    gambarKolomPauli($('#k-kolom'), d, a, null, garis);
+  }
+  function ketikPauli(x) {
+    if (!S.aktif || !P.aktif) return;
+    if (terkunciPauli()) { gambarPauli(); return; }
+    const j = kolomPauli(), d = P.lajur[j], a = String(S.jawaban[j] || '');
+    if (a.length >= d.length - 1) return;
+    S.jawaban[j] = a + x;
+    S.kotor = true;
+    simpanLokal();
+    gambarPauli();
+  }
+
   document.addEventListener('keydown', e => {
+    if (P.aktif && !$('#layar-kraep').classList.contains('tersembunyi') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return garisPauli(); }
     if (!/^[0-9]$/.test(e.key)) return;
-    if (!$('#layar-kraep').classList.contains('tersembunyi')) { e.preventDefault(); ketikKraepelin(e.key); }
+    if (P.aktif && !$('#layar-kraep').classList.contains('tersembunyi')) { e.preventDefault(); ketikPauli(e.key); }
+    else if (!$('#layar-kraep').classList.contains('tersembunyi')) { e.preventDefault(); ketikKraepelin(e.key); }
     else if (K.latihan && !$('#layar-instruksi').classList.contains('tersembunyi')) { e.preventDefault(); K.latihan(e.key); }
   });
 
@@ -552,7 +699,8 @@
     $('#i-mulai').addEventListener('click', async () => {
       const f = S.info;
       const ok = await Dialog.tanya('Mulai ' + f.nama + '?',
-        '<p>Waktu ' + esc(f.durasi ? formatMenit(f.durasi) : 'pengerjaan') + ' mulai berjalan dan tidak dapat dihentikan.</p>', 'Mulai', 'Belum');
+        (f.jenis === 'PAULI' ? '<p>Tes berjalan terus sampai berhenti sendiri. Ingat: saat perintah GARIS, tekan <b>ENTER</b> atau <b>SPASI</b>.</p>'
+          : '<p>Waktu ' + esc(f.durasi ? formatMenit(f.durasi) : 'pengerjaan') + ' mulai berjalan dan tidak dapat dihentikan.</p>'), 'Mulai', 'Belum');
       if (!ok) return;
       masukLayarPenuh();
       mulai(f.kode);
@@ -567,6 +715,7 @@
       perbaruiKisi();
     });
     $('#s-selesai').addEventListener('click', konfirmasiSelesai);
+    $('#k-garis').addEventListener('pointerdown', e => { e.preventDefault(); garisPauli(); });
     $('#j-lanjut').addEventListener('click', () => { masukLayarPenuh(); lanjut(); });
     const keluar = async () => {
       if (!(await Dialog.tanya('Keluar?', '<p>Anda dapat masuk lagi dengan NIT dan token yang sama di perangkat ini.</p>', 'Keluar', 'Batal'))) return;

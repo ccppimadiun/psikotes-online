@@ -21,7 +21,7 @@ async function harusGagal(p, pola, pesan) {
   const T = adm.token;
   const data = await api('adminData', { t: T });
   const siap = data.tes.filter(t => t.siap).map(t => t.kode);
-  cek(siap.join() === 'DEMO-INT,KRAEPELIN,BIG5,DEMO-LEAD', 'tes siap: ' + siap.join(', '));
+  cek(siap.slice().sort().join() === 'BIG5,DEMO-INT,DEMO-LEAD,KRAEPELIN,PAULI', 'tes siap: ' + siap.join(', '));
   cek(data.tes.find(t => t.kode === 'IST').subtes[0].peringatan.length > 0, 'kerangka IST ditandai belum ada soal');
   cek(data.db.jumlah === 12, 'Database Taruna terbaca: ' + data.db.jumlah + ' taruna, tingkat ' + data.db.tingkat.join(','));
   await harusGagal(api('simpanSesi', { t: T, sesi: { nama: 'X', baterai: ['TIDAKADA'] } }), /tidak ditemukan/, 'tes tak dikenal ditolak');
