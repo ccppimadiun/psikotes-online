@@ -1,0 +1,23 @@
+# Menjalankan uji simulator Apps Script setiap ada push.
+# Deploy Apps Script dilakukan dari komputer psikolog oleh alat/sinkron.sh (kredensial Google tidak disimpan di GitHub).
+name: Uji API
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  uji:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Uji alur API dengan simulator
+        run: |
+          node uji-lokal/server.js > server.log 2>&1 &
+          sleep 3
+          node uji-lokal/uji-api.js
+          node uji-lokal/uji-fitur.js

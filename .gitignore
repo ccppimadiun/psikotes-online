@@ -1,0 +1,14 @@
+# data simulator lokal (berisi data uji)
+uji-lokal/data.json
+# kredensial clasp — jangan pernah di-commit
+.clasprc.json
+.clasp.json
+node_modules/
+# bank soal / kunci / norma asli tidak boleh masuk repositori
+bank-soal/
+*.xlsx
+*.docx
+*.pdf
+# sinkronisasi otomatis (pengaturan & jeda lokal)
+alat/sinkron.conf
+alat/.jeda

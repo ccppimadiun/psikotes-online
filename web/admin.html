@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Dasbor Psikolog — Psikotes Online</title>
+  <link rel="stylesheet" href="css/gaya.css">
+</head>
+<body>
+  <section id="layar-masuk" class="layar-masuk">
+    <div class="tengah-layar">
+      <div class="wadah sempit" style="width:100%">
+        <div class="pita-masuk">
+          <img data-logo alt="Logo">
+          <h1>Dasbor Psikolog</h1>
+          <div class="redup kecil"><span data-aplikasi></span> · <span data-instansi></span></div>
+        </div>
+        <form id="form-masuk" class="kartu">
+          <label class="isian"><span>Kode psikolog</span><input id="a-kode" type="text" required autocomplete="username"></label>
+          <label class="isian"><span>PIN</span><input id="a-pin" type="password" required inputmode="numeric" autocomplete="current-password"></label>
+          <div id="a-galat" class="galat tersembunyi" style="margin-bottom:1rem"></div>
+          <button class="tombol utama besar blok" type="submit">Masuk</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section id="layar-dasbor" class="tersembunyi">
+    <header class="kop"><div class="kop-isi">
+      <img data-logo alt="">
+      <div><div class="judul">Dasbor Psikolog</div><div class="sub" data-instansi></div></div>
+      <div class="kanan"><span id="d-nama"></span><br><a href="#" id="d-keluar" style="color:#fff;font-size:.8rem">Keluar</a></div>
+    </div></header>
+    <div class="dasbor">
+      <nav class="sisi" id="menu">
+        <button data-v="sesi" class="aktif">Sesi tes</button>
+        <button data-v="pantau">Pemantauan</button>
+        <button data-v="hasil">Hasil</button>
+        <button data-v="psiko">Psikogram &amp; riwayat</button>
+        <button data-v="bank">Bank soal</button>
+        <button data-v="akun">Akun &amp; data</button>
+      </nav>
+      <main class="utama-dasbor">
+        <div id="v-sesi"></div>
+        <div id="v-pantau" class="tersembunyi"></div>
+        <div id="v-hasil" class="tersembunyi"></div>
+        <div id="v-psiko" class="tersembunyi"></div>
+        <div id="v-bank" class="tersembunyi"></div>
+        <div id="v-akun" class="tersembunyi"></div>
+      </main>
+    </div>
+  </section>
+
+  <script src="config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/grafik.js"></script>
+  <script src="js/psikogram.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

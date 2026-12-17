@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Psikotes Online Taruna</title>
+  <link rel="stylesheet" href="css/gaya.css">
+</head>
+<body>
+  <!-- 1. Masuk -->
+  <section id="layar-masuk" class="layar-masuk">
+    <div class="tengah-layar">
+      <div class="wadah sempit" style="width:100%">
+        <div class="pita-masuk">
+          <img data-logo alt="Logo">
+          <h1 data-aplikasi>Psikotes Online Taruna</h1>
+          <div class="redup kecil" data-instansi></div>
+        </div>
+        <form id="form-masuk" class="kartu" autocomplete="off">
+          <label class="isian"><span>NIT (Nomor Induk Taruna)</span>
+            <input id="m-nit" type="text" inputmode="text" required maxlength="30" placeholder="Contoh: 2401001"></label>
+          <label class="isian"><span>Token sesi</span>
+            <input id="m-token" class="isian-besar" type="text" required maxlength="12" placeholder="Dibacakan pengawas"></label>
+          <div id="m-galat" class="galat tersembunyi" style="margin-bottom:1rem"></div>
+          <button class="tombol utama besar blok" type="submit">Masuk</button>
+          <p class="redup kecil tengah" style="margin:1rem 0 0">Gunakan laptop/komputer atau HP dengan Chrome terbaru.<br>Satu akun hanya dapat dipakai di satu perangkat.</p>
+        </form>
+      </div>
+    </div>
+    <div class="kaki"><span data-unit></span> · <span data-instansi></span></div>
+  </section>
+
+  <!-- 2. Beranda peserta -->
+  <section id="layar-beranda" class="tersembunyi">
+    <header class="kop"><div class="kop-isi">
+      <img data-logo alt="">
+      <div><div class="judul" data-aplikasi></div><div class="sub" data-instansi></div></div>
+      <div class="kanan"><button id="tombol-keluar" class="tombol kecil garis" type="button">Keluar</button></div>
+    </div></header>
+    <div class="wadah">
+      <div class="kartu">
+        <div class="baris antara" style="align-items:flex-start">
+          <div>
+            <h2 id="b-sapa" style="margin-bottom:.4rem"></h2>
+            <dl class="identitas" id="b-identitas"></dl>
+          </div>
+          <span class="lencana" id="b-sesi"></span>
+        </div>
+      </div>
+      <div class="kartu">
+        <h3>Urutan tes</h3>
+        <ol class="langkah" id="b-urutan"></ol>
+      </div>
+      <div class="kartu" id="b-aturan">
+        <h3>Tata tertib</h3>
+        <ol class="tata-tertib">
+          <li>Kerjakan sendiri, tanpa bantuan orang lain, catatan, kalkulator, atau aplikasi lain.</li>
+          <li id="b-aturan-layar" class="tersembunyi"><b>Seluruh layar Anda dibagikan</b> kepada pengawas selama tes. Menghentikan berbagi layar tercatat sebagai pelanggaran.</li>
+          <li>Tes berjalan dalam <b>layar penuh</b>. Berpindah tab/aplikasi atau keluar dari layar penuh <b>tercatat</b> dan dilaporkan ke psikolog.</li>
+          <li>Setiap subtes memiliki batas waktu. Waktu tetap berjalan walaupun halaman ditutup.</li>
+          <li>Jawaban tersimpan otomatis. Bila koneksi terputus, tetap kerjakan; jawaban dikirim saat koneksi kembali.</li>
+          <li>Subtes yang sudah selesai tidak dapat diulang atau diubah.</li>
+          <li>Hasil tes bersifat rahasia dan hanya dibaca oleh psikolog.</li>
+        </ol>
+        <label class="centang"><input type="checkbox" id="b-setuju"> <span>Saya telah membaca tata tertib dan siap mengerjakan tes dengan jujur.</span></label>
+      </div>
+      <div class="baris" style="justify-content:flex-end;margin-top:1rem">
+        <button id="b-mulai" class="tombol aksen besar" type="button" disabled>Mulai tes</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Instruksi subtes -->
+  <section id="layar-instruksi" class="tersembunyi">
+    <div class="bilah-ujian"><div class="isi">
+      <div><div class="subtes" id="i-nama"></div><div class="tes" id="i-tes"></div></div>
+      <div class="pewaktu" id="i-durasi" style="font-size:1rem"></div>
+    </div></div>
+    <div class="wadah">
+      <div class="kartu">
+        <h3>Petunjuk pengerjaan</h3>
+        <div class="instruksi-teks" id="i-teks"></div>
+        <div id="i-contoh"></div>
+      </div>
+      <div class="kartu peringatan" style="box-shadow:none">
+        Waktu mulai berjalan setelah Anda menekan <b>Mulai mengerjakan</b> dan tidak dapat dihentikan.
+      </div>
+      <div class="baris" style="justify-content:flex-end;margin-top:1rem">
+        <button id="i-mulai" class="tombol aksen besar" type="button">Mulai mengerjakan</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Materi hafalan -->
+  <section id="layar-materi" class="tersembunyi">
+    <div class="bilah-ujian"><div class="isi">
+      <div><div class="subtes">Hafalkan materi berikut</div><div class="tes" id="h-nama"></div></div>
+      <div class="pewaktu" id="h-waktu">0:00</div>
+    </div></div>
+    <div class="wadah"><div class="materi" id="h-teks"></div>
+      <p class="redup kecil tengah" style="margin-top:1rem">Soal muncul otomatis setelah waktu hafalan habis. Materi tidak dapat dilihat lagi.</p></div>
+  </section>
+
+  <!-- 5. Soal -->
+  <section id="layar-soal" class="tersembunyi">
+    <div class="bilah-ujian"><div class="isi">
+      <div><div class="subtes" id="s-nama"></div><div class="tes" id="s-tes"></div></div>
+      <div class="status-koneksi" id="s-koneksi">Tersambung</div>
+      <div class="pewaktu" id="s-waktu">0:00</div>
+    </div></div>
+    <div class="ruang">
+      <div class="panel-soal">
+        <div class="kepala-soal"><span class="no" id="s-no"></span><span class="redup kecil" id="s-jenis"></span></div>
+        <div class="badan-soal" id="s-badan"></div>
+        <div class="kaki-soal">
+          <button class="tombol garis" id="s-sebelum" type="button">‹ Sebelumnya</button>
+          <button class="tombol garis" id="s-ragu" type="button">Ragu-ragu</button>
+          <div class="kanan"><button class="tombol utama" id="s-berikut" type="button">Berikutnya ›</button></div>
+        </div>
+      </div>
+      <aside class="panel-nav">
+        <h4>Nomor soal</h4>
+        <div class="ringkas-nav" id="s-ringkas"></div>
+        <div class="kisi-no" id="s-kisi"></div>
+        <div class="legenda"><span class="l-j">Sudah dijawab</span><span class="l-r">Ragu-ragu</span><span>Belum dijawab</span></div>
+        <button class="tombol aksen blok" id="s-selesai" type="button">Selesai subtes</button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 6. Kraepelin -->
+  <section id="layar-kraep" class="tersembunyi">
+    <div class="bilah-ujian"><div class="isi">
+      <div><div class="subtes" id="k-nama"></div><div class="tes" id="k-info"></div></div>
+      <div class="status-koneksi" id="k-koneksi">Tersambung</div>
+      <div class="pewaktu" id="k-waktu">0:00</div>
+    </div></div>
+    <div class="kraep">
+      <div class="kraep-kolom" id="k-kolom"></div>
+      <div class="kraep-samping">
+        <div class="kartu" style="padding:1rem">
+          <div class="baris antara"><span class="redup kecil">Lajur</span><span class="angka-besar" id="k-lajur">1</span></div>
+          <div class="bilah-lajur" style="margin:.5rem 0"><div id="k-bilah"></div></div>
+          <div class="redup kecil" id="k-pesan">Jumlahkan dua angka yang disorot, ketik angka satuannya.</div>
+        </div>
+        <div class="papan-tik" id="k-papan"></div>
+      </div>
+    </div>
+    <div class="pindah" id="k-pindah">PINDAH!</div>
+  </section>
+
+  <!-- 7. Jeda antarsubtes -->
+  <section id="layar-jeda" class="tersembunyi">
+    <div class="wadah sempit" style="padding-top:12vh">
+      <div class="kartu tengah">
+        <div style="font-size:3rem">✓</div>
+        <h2 id="j-judul">Subtes selesai</h2>
+        <p class="redup" id="j-teks"></p>
+        <button id="j-lanjut" class="tombol aksen besar" type="button">Lanjut</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. Selesai -->
+  <section id="layar-selesai" class="tersembunyi">
+    <div class="wadah sempit" style="padding-top:12vh">
+      <div class="kartu tengah">
+        <img data-logo alt="" style="height:64px">
+        <h2 style="margin-top:1rem">Terima kasih</h2>
+        <p>Seluruh rangkaian tes telah selesai dan jawaban Anda sudah tersimpan.</p>
+        <p class="redup kecil">Hasil akan diolah oleh psikolog. Silakan menunggu arahan pengawas sebelum meninggalkan ruangan.</p>
+        <button id="x-keluar" class="tombol garis" type="button">Keluar</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="tanda-air" class="tanda-air tersembunyi"></div>
+
+  <script src="config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/soal.js"></script>
+  <script src="js/pengawas.js"></script>
+  <script src="js/ujian.js"></script>
+</body>
+</html>
