@@ -236,9 +236,9 @@
     const kisi = el('div', { class: 'kisi-layar' });
     d.peserta.forEach(x => {
       const usang = !x.waktuGambar || d.waktu - x.waktuGambar > d.detik * 3000;
-      const masalah = x.berbagi === false ? 'Berbagi layar BERHENTI' : !x.gambar ? 'Belum berbagi layar' : usang ? 'Cuplikan tertunda' : '';
+      const masalah = d.pengawasan !== 'layar' ? '' : x.berbagi === false ? 'Berbagi layar BERHENTI' : !x.gambar ? 'Belum berbagi layar' : usang ? 'Cuplikan tertunda' : '';
       kisi.appendChild(el('div', { class: 'ubin-layar' + (masalah ? ' bermasalah' : ''), onclick: () => detailLayar(x) }, [
-        x.gambar ? el('img', { src: x.gambar, alt: 'Layar ' + x.nama }) : el('div', { class: 'kosong-layar' }, masalah || 'Tidak ada gambar'),
+        x.gambar ? el('img', { src: x.gambar, alt: 'Layar ' + x.nama }) : el('div', { class: 'kosong-layar' }, masalah || (d.pengawasan !== 'layar' ? 'Berbagi layar tidak diwajibkan di sesi ini' : 'Tidak ada gambar')),
         el('div', { class: 'ket-layar' }, [
           el('div', { class: 'baris antara' }, [el('b', {}, x.nama), x.pelanggaran ? el('span', { class: 'lencana merah' }, x.pelanggaran + '×') : null]),
           el('div', { class: 'kecil' }, (x.subtes || 'jeda') + ' · ' + (x.waktuGambar ? Math.round((d.waktu - x.waktuGambar) / 1000) + ' dtk lalu' : '-')),
