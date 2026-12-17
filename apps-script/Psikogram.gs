@@ -244,6 +244,7 @@ function layarPeserta(d) {
 // d.data: {Tes:[{...}], Subtes:[...], Soal:[...], Norma:[...]} — baris untuk tes yang sama diganti seluruhnya.
 function imporBank(d) {
   adminSaja_(d);
+  perbaruiValidasi_();
   const data = d.data || {};
   const kodeTes = unik_((data.Tes || []).map(r => String(r.KodeTes || '').trim()));
   if (!kodeTes.length) throw new Error('Berkas tidak memuat lembar Tes.');

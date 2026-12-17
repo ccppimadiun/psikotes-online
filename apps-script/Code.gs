@@ -690,6 +690,7 @@ function daftarAkun(d) {
 }
 function simpanAkun(d) {
   const a = adminSaja_(d);
+  perbaruiValidasi_();
   const x = d.akun || {};
   const kode = String(x.kode || '').trim().toUpperCase().replace(/[^A-Z0-9_.-]/g, '');
   if (kode.length < 3) throw new Error('Kode akun minimal 3 huruf/angka.');
@@ -1040,6 +1041,22 @@ function lepasValidasiTujuan_() {
   const sh = sh_('Sesi'), i = header_(sh).indexOf('Jenis');
   if (i >= 0) sh.getRange(2, i + 1, Math.max(sh.getMaxRows() - 1, 1), 1).clearDataValidations();
   setProp_('TUJUAN_BEBAS', 'ya');
+}
+
+// Lembar yang dibuat versi lama memakai daftar validasi lama (mis. Jenis tanpa PAULI, belum ada Peran).
+// Perbarui sekali per versi daftar agar impor dan penyimpanan tidak ditolak Google Sheet.
+function perbaruiValidasi_() {
+  const versi = JENIS_SUBTES.join(',') + '|' + PERAN.join(',');
+  if (prop_('VALIDASI_DAFTAR') === versi) return;
+  const daftar = (nama, kolom, nilai) => {
+    const sh = sh_(nama), i = header_(sh).indexOf(kolom);
+    if (i < 0) return;
+    sh.getRange(2, i + 1, Math.max(sh.getMaxRows() - 1, 1), 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(nilai, true).setAllowInvalid(false).build());
+  };
+  daftar('Subtes', 'Jenis', JENIS_SUBTES);
+  daftar('Psikolog', 'Peran', PERAN);
+  setProp_('VALIDASI_DAFTAR', versi);
 }
 
 function urutanSesi_(sesi) {
