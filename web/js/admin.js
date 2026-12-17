@@ -555,8 +555,39 @@
   }
 
   // ================= BANK SOAL =================
+  // Membuka berkas .zip (tanpa pustaka): mengambil gambar di dalamnya sebagai File.
+  async function bukaZip(zip) {
+    const buf = new Uint8Array(await zip.arrayBuffer()), dv = new DataView(buf.buffer);
+    let e = buf.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error(zip.name + ' bukan berkas zip yang valid.');
+    const n = dv.getUint16(e + 10, true);
+    let p = dv.getUint32(e + 16, true);
+    const hasil = [], tipe = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+    for (let i = 0; i < n; i++) {
+      const metode = dv.getUint16(p + 10, true), ukuran = dv.getUint32(p + 20, true);
+      const pn = dv.getUint16(p + 28, true), pe = dv.getUint16(p + 30, true), pk = dv.getUint16(p + 32, true), lokal = dv.getUint32(p + 42, true);
+      const nama = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + pn)).split('/').pop();
+      p += 46 + pn + pe + pk;
+      const ext = (nama.split('.').pop() || '').toLowerCase();
+      if (!tipe[ext] || /^\./.test(nama)) continue;
+      const awal = lokal + 30 + dv.getUint16(lokal + 26, true) + dv.getUint16(lokal + 28, true);
+      let data = buf.slice(awal, awal + ukuran);
+      if (metode === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      else if (metode !== 0) throw new Error(nama + ': metode kompresi zip tidak didukung.');
+      hasil.push(new File([data], nama, { type: tipe[ext] }));
+    }
+    return hasil;
+  }
+
   async function unggahGambar(daftar) {
     const baca = f => new Promise((ok, gagalBaca) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = gagalBaca; r.readAsDataURL(f); });
+    try {
+      const isi = [];
+      for (const f of daftar) { if (/\.zip$/i.test(f.name)) isi.push(...await bukaZip(f)); else isi.push(f); }
+      daftar = isi;
+      if (!daftar.length) throw new Error('Tidak ada gambar (png/jpg/gif/webp) di berkas yang dipilih.');
+    } catch (e) { return gagal(e); }
     let kelompok = [], ukuran = 0, total = 0;
     const kirim = async () => {
       if (!kelompok.length) return;
@@ -590,10 +621,10 @@
       el('div', {}, [el('b', {}, 'Impor bank soal dari Excel'), el('div', { class: 'redup kecil' }, 'Berkas .xlsx berisi lembar Tes, Subtes, Soal, (Norma) — hasil konverter bahan tes. Tes dengan kode yang sama diganti seluruhnya.')]),
       el('button', { class: 'tombol garis', onclick: () => berkas.click() }, 'Pilih berkas…'), berkas,
     ]));
-    const gbr = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', multiple: 'multiple', class: 'tersembunyi' });
+    const gbr = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,.zip', multiple: 'multiple', class: 'tersembunyi' });
     gbr.addEventListener('change', () => { const f = Array.from(gbr.files || []); gbr.value = ''; if (f.length) unggahGambar(f); });
     v.appendChild(el('div', { class: 'kartu baris antara' }, [
-      el('div', {}, [el('b', {}, 'Unggah gambar soal'), el('div', { class: 'redup kecil' }, 'Pilih banyak gambar sekaligus (mis. SPM-1.png … SPM-60.png). Disimpan di folder Drive privat "Psikotes Online - Gambar Soal"; nama yang sama diganti. Di lembar Soal, rujuk dengan file:NAMA.png.')]),
+      el('div', {}, [el('b', {}, 'Unggah gambar soal'), el('div', { class: 'redup kecil' }, 'Pilih banyak gambar sekaligus (mis. SPM-1.png … SPM-60.png) atau satu berkas .zip berisi gambar. Disimpan di folder Drive privat "Psikotes Online - Gambar Soal"; nama yang sama diganti. Di lembar Soal, rujuk dengan file:NAMA.png.')]),
       el('button', { class: 'tombol garis', onclick: () => gbr.click() }, 'Pilih gambar…'), gbr,
     ]));
     A.data.kategori.forEach(kat => {
