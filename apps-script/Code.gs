@@ -1153,7 +1153,12 @@ function jejak_(teks) {
 }
 function diagnosa(d) {
   admin_(d);
-  return { jejak: (cache_().get('JEJAK') || '').split('\n').filter(Boolean) };
+  const peta = petaGambar_(), nama = Object.keys(peta);
+  const contoh = nama.length ? isiGambar_('drv:' + peta[nama[0]]) : '';
+  return {
+    jejak: (cache_().get('JEJAK') || '').split('\n').filter(Boolean),
+    gambar: { folder: prop_('GAMBAR_FOLDER_ID') || '', jumlah: nama.length, contohTerkirim: /^data:image\//.test(contoh), contohByte: contoh.length },
+  };
 }
 
 // Tahun masuk dari kolom Angkatan ("2024", "XI", "Angkatan XI") atau dari 2 digit awal NIT (2420011 -> 2024).
