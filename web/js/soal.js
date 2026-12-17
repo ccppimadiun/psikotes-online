@@ -1,6 +1,6 @@
 // Penampil soal untuk semua jenis subtes: PG, ISIAN, PASANGAN, LIKERT, MOSTLEAST.
 const Soal = {
-  HURUF: ['A', 'B', 'C', 'D', 'E', 'F'],
+  HURUF: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
 
   terjawab(jenis, v) {
     if (jenis === 'MOSTLEAST') return !!(v && v.m && v.l);
@@ -28,7 +28,9 @@ const Soal = {
     const maks = Number(atur.pilih || 1);
     const bergambar = q.opsi.some(o => /^img:/i.test(o.t));
     // Opsi tanpa teks (pilihan sudah tergambar di soal, mis. CFIT): tampilkan tombol huruf dalam satu baris.
-    const hurufSaja = q.opsi.every(o => !String(o.t || '').trim());
+    // "huruf=angka" (mis. SPM): pilihan ditampilkan sebagai nomor 1, 2, 3, … sesuai nomor pada gambar soal.
+    const angka = atur.huruf === 'angka';
+    const hurufSaja = angka || q.opsi.every(o => !String(o.t || '').trim());
     const kotak = el('div', { class: 'opsi' + (bergambar ? ' gambar' : '') + (hurufSaja ? ' huruf-saja' : ''), role: maks > 1 ? 'group' : 'radiogroup' });
     let pilih = String(nilai || '').split(',').filter(Boolean);
     const gambar = () => $$('.pilihan', kotak).forEach(b => {
@@ -48,7 +50,7 @@ const Soal = {
           gambar();
           ubah(pilih.slice().sort().join(','));
         },
-      }, [el('span', { class: 'huruf' }, o.h), Soal.isiOpsi(o.t)]));
+      }, angka ? [el('span', { class: 'huruf' }, String(Soal.HURUF.indexOf(o.h) + 1))] : [el('span', { class: 'huruf' }, o.h), Soal.isiOpsi(o.t)]));
     });
     if (maks > 1) wadah.appendChild(el('p', { class: 'redup kecil' }, 'Pilih ' + maks + ' jawaban.'));
     wadah.appendChild(kotak);

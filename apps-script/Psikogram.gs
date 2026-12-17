@@ -27,31 +27,11 @@ function bacaPsikogram_() {
   }));
 }
 
-// Saran psikogram dari skor tes sesi: tiap aspek = rata-rata sumber pada kolom Rumus (nilai norma bila ada,
-// bila tidak skor mentah), lalu dikonversi ke 1–5 lewat lembar Norma (KodeTes = ASPEK, Skala = kode aspek).
-function saranPsikogram_(kodeSesi, nit) {
-  const id = idPeserta_(kodeSesi, nit);
-  const peta = {};
-  let iq = '';
-  baca_('Hasil').filter(r => r.Id === id).forEach(r => {
-    const n = r.Nilai !== '' && !isNaN(Number(r.Nilai)) ? Number(r.Nilai) : Number(r.Mentah);
-    peta[r.KodeTes + ':' + r.Skala] = n;
-    if (r.Skala === 'IQ' && r.Nilai !== '' && iq === '') iq = Number(r.Nilai);
-  });
-  const p = peserta_(kodeSesi, nit, true) || {};
-  const aspek = {};
-  aspek_().forEach(a => {
-    const v = a.rumus.map(k => peta[k]).filter(x => x !== undefined && !isNaN(x));
-    if (!v.length) return;
-    const dasar = Math.round(v.reduce((x, y) => x + y, 0) / v.length * 100) / 100;
-    const n = terapkanNorma_('ASPEK', a.kode, dasar, p);
-    aspek[a.kode] = { dasar: dasar, saran: n && n.nilai !== '' ? Number(n.nilai) : null, sumber: a.rumus.filter(k => peta[k] !== undefined) };
-  });
-  return { iq: iq, aspek: aspek };
-}
+// Saran psikogram: lihat saranPsikogram_ di Interpretasi.gs.
 
 function riwayatTaruna(d) {
   admin_(d);
+  migrasiTafsir_();
   const nit = samaNit_(d.nit);
   if (!nit) throw new Error('NIT kosong.');
   const t = cariTaruna_(nit);
@@ -245,6 +225,7 @@ function layarPeserta(d) {
 function imporBank(d) {
   adminSaja_(d);
   perbaruiValidasi_();
+  migrasiTafsir_();
   const data = d.data || {};
   const kodeTes = unik_((data.Tes || []).map(r => String(r.KodeTes || '').trim()));
   if (!kodeTes.length) throw new Error('Berkas tidak memuat lembar Tes.');

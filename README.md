@@ -141,8 +141,9 @@ menjalankan uji simulator di GitHub setiap ada push.
 Bahan Word/PDF/Excel sudah dikonversi menjadi satu berkas impor oleh `bank-soal/konversi_bahan.py`. Folder ini
 hanya ada di komputer Anda dan tidak ikut repositori, karena berisi soal, kunci, dan norma berhak cipta.
 
-1. Unggah semua isi `bank-soal/gambar/` (135 gambar soal IST-FA, IST-WU, dan CFIT) ke folder Google Drive bernama
-   **Psikotes Online - Gambar Soal** milik akun pemilik Apps Script. Server menemukan folder itu sendiri dan mengisi
+1. Di dasbor, buka **Bank soal → Unggah gambar soal**, lalu pilih semua isi `bank-soal/gambar/` sekaligus (gambar
+   IST-FA, IST-WU, CFIT, WPT, SPM). Gambar disimpan ke folder Google Drive **Psikotes Online - Gambar Soal** milik akun
+   pemilik Apps Script (dibuat otomatis bila belum ada); gambar bernama sama diganti. Bisa juga diunggah manual ke folder itu. Server menemukan folder itu sendiri dan mengisi
    `GAMBAR_FOLDER_ID` (atau isi properti itu dengan ID folder lain). **Jangan bagikan folder ini**: gambar dikirim
    server sebagai data gambar hanya kepada taruna yang sudah login, sehingga berkasnya tetap privat.
 2. Di dasbor, buka **Bank soal → Impor bank soal dari Excel** lalu pilih `bank-soal/bank-ppi.xlsx`. Tes dengan kode
@@ -159,6 +160,13 @@ Isi berkas impor:
 | EPPS (225 pasangan) | 15 kebutuhan + konsistensi (`KONS`); 15 butir pengulangan tidak dihitung | Persentil mahasiswa: Laki-laki / Perempuan |
 | PAPI Kostick (90 pasangan) | 20 peran (G L I T V S R D C E N A P X B O Z K F W) | Rendah 0–3 / Sedang 4–6 / Tinggi 7–9 |
 | MSDT (64 pasangan) | 8 gaya + koreksi (`tambah`), dimensi TO/RO/EF/O (`gabung`) | Konversi 0–4 (tinggi > 2) |
+
+Berkas impor kedua `bank-mmpi-spm.xlsx` (dari `konversi_mmpi_spm.py`, butuh salinan `.xlsx` workbook skoring MMPI & SPM):
+
+| Tes | Skoring | Norma |
+|---|---|---|
+| MMPI (566 pernyataan Ya/Tidak) | PG dengan `peta=ya`: pilihan Ya/Tidak menambah skala sesuai kunci (`A=L+F\|B=K`); `kosong=?`; koreksi K (`koreksi=Hs:K,…` + tabel `Hs+K` di Norma); Mf dengan kunci L/P | T-skor per jenis kelamin + kategori dan tafsiran per skala (kolom `Keterangan`) |
+| SPM (60 soal bergambar, set A–E) | PG dengan `huruf=angka` (pilihan 1–6 / 1–8); skor per set di detail; `iq=total` | Skor total → IQ + kategori |
 
 - Kelompok norma `Usia a-b` dicocokkan dengan usia peserta yang dihitung dari kolom tempat/tanggal lahir di Database
   Taruna. Bila tanggal lahir tidak terbaca, dipakai norma tanpa kelompok (IST: kelompok usia 19–20).
@@ -226,8 +234,11 @@ Halaman *Bank soal* menandai bagian yang belum lengkap, misalnya soal tanpa kunc
 3. Halaman **Pemantauan** diperbarui tiap 20 detik dan menampilkan progres, subtes yang sedang dikerjakan, sisa waktu,
    pelanggaran (pindah tab atau keluar layar penuh), serta taruna sasaran yang belum masuk.
    Bila ada gangguan teknis, gunakan **Ulang subtes**.
-4. Halaman **Hasil** menyediakan tabel skor, profil per taruna (grafik + *Cetak / simpan PDF*), unduhan CSV,
-   dan ekspor ke Google Sheet.
+4. Halaman **Hasil** menampilkan **ringkasan tafsiran per tes**: IQ + kategori (IST, CFIT, WPT, SPM), gaya
+   kepemimpinan (MSDT), tipe DISC, skala menonjol (EPPS, PAPI, 16PF, Big Five), risiko kontraproduktif (CBI), dan
+   profil MMPI (validitas + skala klinis menonjol, diberi warna merah). Centang *Tampilkan skor per skala* untuk tabel
+   skor lengkap. Klik baris untuk detail per subtes dan skala beserta tafsirannya (grafik + *Cetak / simpan PDF*).
+   Unduhan CSV dan ekspor ke Google Sheet memuat ringkasan dan skor.
 5. Setelah selesai, klik **Tutup sesi**, lalu isi psikogram tiap taruna (bagian F).
 
 Ketahanan sistem: jawaban tersimpan di perangkat setiap kali berubah dan dikirim ke server tiap 40 detik.
@@ -276,9 +287,22 @@ rutin tahunan, dan seleksi pengurus dapat dibandingkan dari waktu ke waktu.
    dan grafik garis, dan dapat dicetak. **Rekap per sumber** membandingkan rata-rata tiap aspek antarsumber atau
    antarangkatan, dengan penanda ▲▼.
 
-Saran nilai dihitung dari lembar `Aspek` kolom `Rumus` (mis. `IST:IST-SE, IST:IST-WA`), lalu dikonversi ke 1–5
-lewat lembar `Norma` dengan `KodeTes = ASPEK`. Konversi bawaan untuk aspek 1–6 ikut dalam `bank-ppi.xlsx`. Aspek
-sikap kerja (Kraepelin) dan kepribadian belum diberi konversi: isi `Rumus` dan normanya sesuai pedoman Puspeka.
+**Saran otomatis** (berjalan di server sendiri, gratis, data tidak dikirim ke layanan luar):
+
+- **Aspek 1–6 (Kemampuan Dasar)**: rata-rata skor sumber pada kolom `Rumus` lembar `Aspek` → 1–5 lewat `Norma`
+  dengan `KodeTes = ASPEK` (ikut dalam `bank-ppi.xlsx`). Kemampuan Umum memakai IQ dari IST, CFIT, WPT, atau SPM.
+- **Aspek 7–16 (Sikap Kerja dan Kepribadian)**: tiap indikator di kolom `Rumus` diubah dari kategori normanya ke 1–5
+  (Sangat Rendah 1 … Sedang/Normal/Average 3 … Sangat Tinggi/Superior 5), lalu dirata-rata. Awalan `-` membalik arah
+  (mis. `-MMPI:Pt`: kecemasan tinggi menurunkan Stabilitas Emosi). Indikator bawaan memakai Kraepelin, PAPI, EPPS,
+  16PF, Big Five, MSDT, CBI, dan MMPI, dan boleh diubah psikolog di lembar `Aspek`. Arahkan kursor ke kolom saran di
+  editor untuk melihat indikator yang dipakai.
+- **Rekomendasi**: dari rata-rata dan nilai terendah aspek, dibatasi bila IQ < 90, skala klinis MMPI menonjol, atau
+  indeks CBI tinggi. Alasannya ditampilkan di editor.
+- **Draf catatan**: taraf kecerdasan, aspek kuat dan yang perlu dikembangkan, gaya kepemimpinan, tipe DISC, dan
+  tafsiran MMPI. Tombol **Pakai semua saran** mengisi semuanya; psikolog tetap meninjau dan menetapkan nilai akhir.
+- Big Five memakai kategori kriteria (rata-rata jawaban butir), bukan norma populasi. Kraepelin dan Pauli belum punya
+  norma (norma pada aplikasi skoring Kraepelin tersimpan di makro); tambahkan baris `Norma` untuk `PANKER`,
+  `TIANKER`, `JANKER`, `HANKER` (kolom `Kategori`) agar ikut dihitung.
 
 ## G. Pengawasan (proctoring)
 

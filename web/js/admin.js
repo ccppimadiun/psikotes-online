@@ -366,16 +366,44 @@
       el('button', { class: 'tombol garis', onclick: eksporSheet }, 'Ekspor ke Google Sheet'),
       isAdmin() ? el('button', { class: 'tombol garis', onclick: hitungUlang }, 'Hitung ulang') : null,
     ]));
-    v.appendChild(el('p', { class: 'redup kecil' }, 'Angka yang ditampilkan adalah nilai norma bila tersedia di lembar Norma; bila tidak, skor mentah. Arahkan kursor ke angka untuk melihat skor mentah dan kategori. Klik nama untuk membuka profil.'));
+    const rinci = el('input', { type: 'checkbox', checked: A.hasilRinci ? 'checked' : null });
+    rinci.addEventListener('change', () => { A.hasilRinci = rinci.checked; gambarHasil(); });
+    v.appendChild(el('div', { class: 'baris antara', style: 'gap:1rem;flex-wrap:wrap' }, [
+      el('p', { class: 'redup kecil', style: 'margin:0' }, 'Tiap kolom berisi ringkasan tafsiran tes: IQ dan kategorinya, tipe kepribadian/kepemimpinan, atau skala yang menonjol. Klik baris untuk membuka detail skor per subtes dan skala.'),
+      el('label', { class: 'kecil', style: 'white-space:nowrap' }, [rinci, ' Tampilkan skor per skala']),
+    ]));
     v.appendChild(el('div', { id: 'h-isi' }));
     muatHasil();
   }
 
   async function muatHasil() {
     try { A.hasil = await api('hasilSesi', { kodeSesi: A.pilihSesi }, 'Memuat hasil…'); } catch (e) { return gagal(e); }
+    gambarHasil();
+  }
+
+  function gambarHasil() {
     const h = A.hasil, w = $('#h-isi');
+    if (!h || !w) return;
     w.innerHTML = '';
     if (!h.baris.length) return w.appendChild(kosong('Belum ada peserta pada sesi ini.'));
+    if (!A.hasilRinci) {
+      const tes = h.tes || [];
+      const tb = el('table', { class: 'tabel tabel-ringkas' });
+      tb.appendChild(el('tr', {}, [el('th', {}, 'Nama'), el('th', {}, 'Prodi'), el('th', {}, 'Status'), el('th', { class: 'angka' }, 'Plg.')]
+        .concat(tes.map(t => el('th', { title: t.nama + ' (' + t.kategori + ')' }, t.kode)))));
+      h.baris.forEach(r => {
+        tb.appendChild(el('tr', { class: 'klik', onclick: () => profil(r.nit) }, [
+          el('td', {}, [el('div', { class: 'tebal' }, r.nama), el('div', { class: 'redup kecil' }, r.nit)]),
+          el('td', { class: 'kecil' }, r.prodi),
+          el('td', {}, el('span', { class: 'lencana ' + (r.status === 'Selesai' ? 'hijau' : 'kuning') }, r.status)),
+          el('td', { class: 'angka' }, r.pelanggaran ? el('span', { class: 'lencana merah' }, String(r.pelanggaran)) : '0'),
+        ].concat(tes.map(t => {
+          const x = (r.ringkas || {})[t.kode];
+          return el('td', { class: 'kecil' + (x && x.tanda ? ' tanda-' + x.tanda : '') }, x ? x.teks : el('span', { class: 'redup' }, '–'));
+        }))));
+      });
+      return w.appendChild(el('div', { class: 'gulir-x' }, tb));
+    }
     const tb = el('table', { class: 'tabel' });
     const grup = [];
     h.kolom.forEach(k => { const g = grup[grup.length - 1]; if (g && g.tes === k.tes) g.n++; else grup.push({ tes: k.tes, nama: k.namaTes, n: 1 }); });
@@ -402,10 +430,12 @@
     if (!h) return;
     const q = s => '"' + String(s === undefined || s === null ? '' : s).replace(/"/g, '""') + '"';
     const kepala = ['NIT', 'Nama', 'Prodi', 'Tingkat', 'Kelas', 'Status', 'Pelanggaran'];
+    (h.tes || []).forEach(t => kepala.push(t.nama + ' - ringkasan'));
     h.kolom.forEach(k => { kepala.push(k.namaTes + ' - ' + k.skala + ' (mentah)', k.namaTes + ' - ' + k.skala + ' (nilai)', k.namaTes + ' - ' + k.skala + ' (kategori)'); });
     const baris = [kepala.map(q).join(';')];
     h.baris.forEach(r => {
       const b = [r.nit, r.nama, r.prodi, r.tingkat, r.kelas, r.status, r.pelanggaran];
+      (h.tes || []).forEach(t => b.push(((r.ringkas || {})[t.kode] || {}).teks || ''));
       h.kolom.forEach(k => { const x = r.nilai[k.kunci] || {}; b.push(x.m === undefined ? '' : String(x.m).replace('.', ','), x.n === undefined ? '' : String(x.n).replace('.', ','), x.k || ''); });
       baris.push(b.map(q).join(';'));
     });
@@ -449,6 +479,10 @@
         return w.appendChild(blok);
       }
       const angka = x => (x.nilai !== '' && x.nilai !== undefined && !isNaN(Number(x.nilai)) ? Number(x.nilai) : Number(x.mentah));
+      if (t.ringkas && t.ringkas.teks) {
+        blok.appendChild(el('div', { class: 'ringkasan-tes' + (t.ringkas.tanda ? ' tanda-' + t.ringkas.tanda : '') }, [el('b', {}, t.ringkas.teks)]
+          .concat(t.ringkas.poin.length ? [el('ul', {}, t.ringkas.poin.map(x => el('li', {}, x)))] : [])));
+      }
       const kraep = t.subtes.find(s => s.lajur);
       if (kraep && kraep.pauli) {
         const ind = {};
@@ -487,11 +521,14 @@
       } else {
         const tampil = sk.filter(x => x.skala !== 'TOTAL');
         const g = el('div');
-        g.innerHTML = Grafik.batang(tampil.map(x => ({ label: x.skala, nilai: angka(x), teks: angka(x) + (x.kategori ? ' ' + x.kategori : '') })), { judul: t.nama, kiri: 170, lebar: 680 });
+        const label = x => (x.nama && x.nama !== x.skala ? x.skala + ' ' + x.nama : x.skala);
+        g.innerHTML = Grafik.batang(tampil.map(x => ({ label: label(x).slice(0, 26), nilai: angka(x), teks: angka(x) + (x.kategori ? ' ' + x.kategori : '') })), { judul: t.nama, kiri: 190, lebar: 700 });
         blok.appendChild(g);
+        const adaTafsir = sk.some(x => x.keterangan);
         const tb = el('table', { class: 'tabel', style: 'margin-top:.6rem' });
-        tb.appendChild(el('tr', {}, ['Skala', 'Skor mentah', 'Nilai norma', 'Kategori'].map((h, i) => el('th', { class: i ? 'angka' : '' }, h))));
-        sk.forEach(x => tb.appendChild(el('tr', {}, [el('td', { class: x.skala === 'TOTAL' ? 'tebal' : '' }, x.skala), el('td', { class: 'angka' }, String(x.mentah)), el('td', { class: 'angka' }, String(x.nilai === '' ? '–' : x.nilai)), el('td', { class: 'angka' }, x.kategori || '–')])));
+        tb.appendChild(el('tr', {}, ['Skala', 'Skor mentah', 'Nilai norma', 'Kategori'].concat(adaTafsir ? ['Tafsiran'] : []).map((h, i) => el('th', { class: i && i < 4 ? 'angka' : '' }, h))));
+        sk.forEach(x => tb.appendChild(el('tr', {}, [el('td', { class: x.skala === 'TOTAL' ? 'tebal' : '' }, label(x)), el('td', { class: 'angka' }, String(x.mentah)), el('td', { class: 'angka' }, String(x.nilai === '' ? '–' : x.nilai)), el('td', { class: 'angka' }, x.kategori || '–')]
+          .concat(adaTafsir ? [el('td', { class: 'kecil' }, x.keterangan || '')] : []))));
         blok.appendChild(tb);
       }
       const rinci = t.subtes.map(s => s.nama + ': ' + (!s.selesai ? 'belum dikerjakan'
@@ -500,7 +537,7 @@
       blok.appendChild(el('p', { class: 'redup kecil', style: 'margin-top:.5rem' }, rinci));
       w.appendChild(blok);
     });
-    w.appendChild(el('p', { class: 'redup kecil' }, 'Skor di atas adalah data mentah hasil olah otomatis. Interpretasi dan kesimpulan ditetapkan oleh psikolog yang berwenang.'));
+    w.appendChild(el('p', { class: 'redup kecil' }, 'Ringkasan dan tafsiran di atas dihasilkan otomatis dari skor dan norma. Interpretasi dan kesimpulan akhir ditetapkan oleh psikolog yang berwenang.'));
     if (d.log && d.log.length) { const lg = tabelLog(d.log); lg.classList.add('tak-cetak'); w.appendChild(lg); }
     document.body.classList.add('cetak-laporan');
     const r = await Dialog.tampil({ judul: 'Profil hasil — ' + p.nama, isi: w, kelas: 'lebar',
@@ -518,6 +555,27 @@
   }
 
   // ================= BANK SOAL =================
+  async function unggahGambar(daftar) {
+    const baca = f => new Promise((ok, gagalBaca) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = gagalBaca; r.readAsDataURL(f); });
+    let kelompok = [], ukuran = 0, total = 0;
+    const kirim = async () => {
+      if (!kelompok.length) return;
+      const r = await api('unggahGambar', { berkas: kelompok }, 'Mengunggah gambar ' + (total + 1) + '–' + (total + kelompok.length) + ' dari ' + daftar.length + '…');
+      total += r.tersimpan; kelompok = []; ukuran = 0;
+    };
+    try {
+      for (const f of daftar) {
+        if (f.size > 4 * 1024 * 1024) throw new Error(f.name + ' lebih dari 4 MB.');
+        const data = await baca(f);
+        if (ukuran + data.length > 6 * 1024 * 1024) await kirim();
+        kelompok.push({ nama: f.name, tipe: f.type || 'image/png', data: data });
+        ukuran += data.length;
+      }
+      await kirim();
+      toast(total + ' gambar tersimpan di folder privat.', 'ok');
+    } catch (e) { gagal(e); }
+  }
+
   function vBank() {
     const v = $('#v-bank');
     v.innerHTML = '';
@@ -531,6 +589,12 @@
     v.appendChild(el('div', { class: 'kartu baris antara' }, [
       el('div', {}, [el('b', {}, 'Impor bank soal dari Excel'), el('div', { class: 'redup kecil' }, 'Berkas .xlsx berisi lembar Tes, Subtes, Soal, (Norma) — hasil konverter bahan tes. Tes dengan kode yang sama diganti seluruhnya.')]),
       el('button', { class: 'tombol garis', onclick: () => berkas.click() }, 'Pilih berkas…'), berkas,
+    ]));
+    const gbr = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', multiple: 'multiple', class: 'tersembunyi' });
+    gbr.addEventListener('change', () => { const f = Array.from(gbr.files || []); gbr.value = ''; if (f.length) unggahGambar(f); });
+    v.appendChild(el('div', { class: 'kartu baris antara' }, [
+      el('div', {}, [el('b', {}, 'Unggah gambar soal'), el('div', { class: 'redup kecil' }, 'Pilih banyak gambar sekaligus (mis. SPM-1.png … SPM-60.png). Disimpan di folder Drive privat "Psikotes Online - Gambar Soal"; nama yang sama diganti. Di lembar Soal, rujuk dengan file:NAMA.png.')]),
+      el('button', { class: 'tombol garis', onclick: () => gbr.click() }, 'Pilih gambar…'), gbr,
     ]));
     A.data.kategori.forEach(kat => {
       const tes = A.data.tes.filter(t => t.kategori === kat);

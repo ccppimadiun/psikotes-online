@@ -30,6 +30,7 @@ async function kerjakan(t, jawab) {
   return m;
 }
 
+const REK = ['Sangat Disarankan', 'Disarankan', 'Dipertimbangkan', 'Kurang Disarankan', 'Tidak Disarankan'];
 (async () => {
   const adm = await api('adminMasuk', { kode: 'ADMIN', pin: '123456' });
   const T = adm.token;
@@ -239,6 +240,66 @@ async function kerjakan(t, jawab) {
   const sk = n => ((hpa.tes.find(t => t.kode === 'PAULI') || { skala: [] }).skala.find(x => x.skala === n) || {}).mentah;
   cek(sk('JUMLAH') === 65 && sk('SALAH') === 10 && sk('DIKOREKSI') === 10, 'Pauli: 65 jawaban, salah hanya dihitung di kolom 13–20 (10 dari 10 dikoreksi)');
   cek(sk('GARIS_TERLEWAT') === 1 && sk('TERTINGGI') === 25, 'Pauli: garis taruna dipakai (18), garis terlewat diganti catatan sistem (40)');
+
+  const mmpiFile = path.join(__dirname, '..', 'bank-soal', 'bank-mmpi-spm.json');
+  console.log('7. Tafsiran otomatis' + (fs.existsSync(mmpiFile) ? ', MMPI & SPM' : '') + ', saran psikogram');
+  data = await api('adminData', { t: T });
+  cek(data.aspek.find(a => a.kode === 'A10').rumus.length >= 5 && data.aspek.find(a => a.kode === 'A01').rumus.indexOf('SPM:IQ') >= 0,
+    'Rumus aspek kepribadian terisi otomatis (A10: ' + data.aspek.find(a => a.kode === 'A10').rumus.length + ' indikator)');
+  if (fs.existsSync(mmpiFile)) {
+    const bank = JSON.parse(fs.readFileSync(mmpiFile, 'utf8'));
+    const r = await api('imporBank', { t: T, data: bank });
+    cek(r.tes === 2 && r.soal === bank.Soal.length && r.norma === bank.Norma.length, 'impor: ' + r.tes + ' tes, ' + r.soal + ' butir, ' + r.norma + ' norma');
+    data = await api('adminData', { t: T });
+    cek(['MMPI', 'SPM'].every(k => data.tes.some(t => t.kode === k && t.siap)), 'MMPI & SPM siap dipakai ' + JSON.stringify(data.tes.filter(t => /MMPI|SPM/.test(t.kode)).map(t => [t.kode, t.subtes.map(x => x.peringatan)])));
+    const s7 = await api('simpanSesi', { t: T, sesi: { nama: 'MMPI SPM', baterai: ['SPM', 'MMPI', 'EPPS', 'MSDT'], token: 'MSP001' } });
+    const soal = {};
+    bank.Soal.forEach(q => { (soal[q.KodeSubtes] = soal[q.KodeSubtes] || []).push(q); });
+    const ppi = fs.existsSync(path.join(__dirname, '..', 'bank-soal', 'bank-ppi.json')) ? JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'bank-soal', 'bank-ppi.json'), 'utf8')) : { Soal: [] };
+    let infoSpm = '';
+    await kerjakan({ masuk: { nit: '241005', token: 'MSP001', perangkat: 'g1' } }, (u, d) => {
+      const j = {};
+      if (u.kode === 'SPM-1') {
+        const q1 = d.soal.find(q => q.no === '1'), q25 = d.soal.find(q => q.no === '25');
+        infoSpm = (d.atur.huruf === 'angka') + ':' + q1.opsi.length + ':' + q25.opsi.length + ':' + /SPM-1\.png$/.test(q1.gambar);
+        soal['SPM-1'].filter(q => q.Contoh !== 'Ya').slice(0, 30).forEach(q => { j[q.No] = q.Kunci; });
+      } else if (u.kode === 'MMPI-1') soal['MMPI-1'].filter(q => q.Contoh !== 'Ya').forEach(q => { j[q.No] = 'A'; });
+      else ppi.Soal.filter(q => q.KodeSubtes === u.kode && q.Contoh !== 'Ya').forEach(q => { j[q.No] = u.kode === 'MSDT-1' ? 'B' : 'A'; });
+      return j;
+    });
+    cek(infoSpm === 'true:6:8:true', 'SPM: pilihan bernomor, 6 opsi (set A–B) dan 8 opsi (set C–E), gambar soal (' + infoSpm + ')');
+    const h = await api('detailPeserta', { t: T, kodeSesi: s7.kode, nit: '241005' });
+    const ambil = (tes, sk) => ((h.tes.find(t => t.kode === tes) || { skala: [] }).skala.find(x => x.skala === sk) || {});
+    const nrm = (tes, sk, kel, v) => bank.Norma.find(n => n.KodeTes === tes && n.Skala === sk && n.Kelompok === kel && v >= n.Min && v <= n.Max) || {};
+    const iq = ambil('SPM', 'IQ');
+    cek(iq.mentah === 30 && iq.nilai === nrm('SPM', 'IQ', '', 30).Nilai && iq.kategori === nrm('SPM', 'IQ', '', 30).Kategori, 'SPM RS 30 → IQ ' + iq.nilai + ' (' + iq.kategori + ')');
+    cek(ambil('SPM', 'A').mentah === 12 && ambil('SPM', 'B').mentah === 12 && ambil('SPM', 'C').mentah === 6, 'SPM skor per set (A 12, B 12, C 6)');
+    const sp = h.tes.find(t => t.kode === 'SPM');
+    cek(sp.ringkas.teks === 'IQ ' + iq.nilai + ' · ' + iq.kategori, 'ringkasan SPM: "' + sp.ringkas.teks + '"');
+    // MMPI: semua Ya → skor mentah = jumlah butir dengan pemetaan A ke skala itu; Hs dikoreksi K dari tabel.
+    const hitungA = sk => soal['MMPI-1'].filter(q => q.Contoh !== 'Ya' && String(q.Skala).split('|').some(x => x[0] === 'A' && x.slice(2).split('+').indexOf(sk) >= 0)).length;
+    const kel = /perempuan/i.test(h.peserta.jk) ? 'Perempuan' : 'Laki-laki';
+    const K = hitungA('K');
+    const hs = ambil('MMPI', 'Hs'), kk = ambil('MMPI', 'K');
+    const hsHarap = hitungA('Hs') + nrm('MMPI', 'Hs+K', '', K).Nilai;
+    cek(kk.mentah === K && hs.mentah === hsHarap, 'MMPI: K ' + K + ', Hs ' + hitungA('Hs') + ' + koreksi ' + nrm('MMPI', 'Hs+K', '', K).Nilai + ' = ' + hs.mentah);
+    cek(hs.nilai === nrm('MMPI', 'Hs', kel, hsHarap).Nilai && hs.kategori && hs.keterangan, 'MMPI Hs → T ' + hs.nilai + ' (' + hs.kategori + ', norma ' + kel + ') beserta tafsiran');
+    const mf = kel === 'Perempuan' ? 'MfP' : 'MfL', mfLain = kel === 'Perempuan' ? 'MfL' : 'MfP';
+    cek(ambil('MMPI', mf).nilai !== '' && ambil('MMPI', mfLain).nilai === '', 'Mf dinilai dengan kunci & norma ' + kel);
+    cek(ambil('MMPI', '?').mentah === 0, 'MMPI skala ? = 0 (semua dijawab)');
+    const mm = h.tes.find(t => t.kode === 'MMPI');
+    cek(/Menonjol|batas normal|Validitas/.test(mm.ringkas.teks), 'ringkasan MMPI: "' + mm.ringkas.teks + '"');
+    const hs7 = await api('hasilSesi', { t: T, kodeSesi: s7.kode });
+    const rg = hs7.baris.find(b => b.nit === '241005').ringkas;
+    cek(hs7.tes.length === 4 && rg.SPM && rg.MMPI && rg.MSDT && /^Gaya kepemimpinan: /.test(rg.MSDT.teks) && rg.EPPS, 'tabel hasil berisi ringkasan per tes (MSDT: "' + (rg.MSDT || {}).teks + '", EPPS: "' + (rg.EPPS || {}).teks + '")');
+    const sr = await api('riwayatTaruna', { t: T, nit: '241005', kodeSesi: s7.kode });
+    const a10 = sr.saran.aspek.A10, a12 = sr.saran.aspek.A12;
+    cek(a10 && a10.saran >= 1 && a10.saran <= 5 && a10.rinci.some(x => /MMPI/.test(x)), 'saran Penyesuaian Diri dari MMPI/EPPS (' + (a10 ? a10.rinci.join('; ') : '-') + ')');
+    cek(a12 && a12.rinci.some(x => /MSDT:EF|EPPS:dom/.test(x)), 'saran Pengambilan Keputusan dari EPPS/MSDT (' + (a12 ? a12.rinci.join('; ') : '-') + ')');
+    cek(sr.saran.aspek.A01 && sr.saran.aspek.A01.dasar === iq.nilai, 'Kemampuan Umum memakai IQ SPM');
+    cek(REK.indexOf(sr.saran.rekomendasi) >= 0 && sr.saran.alasan.length >= 1, 'rekomendasi otomatis: ' + sr.saran.rekomendasi + ' — ' + sr.saran.alasan.join(' '));
+    cek(/Taraf kecerdasan: IQ/.test(sr.saran.catatan) && /MMPI:/.test(sr.saran.catatan) && /Gaya kepemimpinan/.test(sr.saran.catatan), 'draf catatan memuat IQ, gaya kepemimpinan, MMPI');
+  }
 
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');
   process.exit(gagal ? 1 : 0);

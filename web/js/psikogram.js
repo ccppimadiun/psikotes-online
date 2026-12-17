@@ -168,19 +168,31 @@ const Psikogram = (function () {
         return el('td', { class: 'tengah' }, r);
       });
       tb.appendChild(el('tr', {}, [el('td', { title: a.keterangan || '' }, a.urutan + '. ' + a.nama), ...sel,
-        el('td', { class: 'kecil redup' }, s ? (s.saran ? 'Nilai ' + s.saran : 'tanpa norma') + ' · skor ' + s.dasar : a.rumus.length ? 'belum ada skor' : '—'),
+        el('td', { class: 'kecil redup', title: s && s.rinci ? s.rinci.join('\n') : '' }, s ? (s.saran ? 'Nilai ' + s.saran : 'tanpa norma') + ' · ' + (s.rinci ? s.rinci.length + ' indikator, rata-rata ' + String(s.dasar).replace('.', ',') : 'skor ' + s.dasar) : a.rumus.length ? 'belum ada skor' : '—'),
         el('td', { class: 'kecil' }, lalu && lalu.aspek[a.kode] !== undefined ? String(lalu.aspek[a.kode]) : ''),
       ]));
     });
     f.appendChild(el('div', { class: 'gulir-x' }, tb));
-    const rek = el('select', {}, [el('option', { value: '' }, '— pilih —')].concat(d.rekomendasi.map(r => el('option', { value: r, selected: ada && ada.rekomendasi === r ? 'selected' : null }, r))));
+    const rekAwal = ada && ada.rekomendasi ? ada.rekomendasi : saran.rekomendasi || '';
+    const rek = el('select', {}, [el('option', { value: '' }, '— pilih —')].concat(d.rekomendasi.map(r => el('option', { value: r, selected: rekAwal === r ? 'selected' : null }, r + (saran.rekomendasi === r ? ' (saran)' : '')))));
     if (ada && ada.rekomendasi && d.rekomendasi.indexOf(ada.rekomendasi) < 0) rek.appendChild(el('option', { value: ada.rekomendasi, selected: 'selected' }, ada.rekomendasi));
-    const cat = el('textarea', { rows: '3', placeholder: 'Catatan psikolog (kekuatan, area pengembangan, kesesuaian untuk jabatan organisasi…)' }, ada ? ada.catatan : '');
+    const cat = el('textarea', { rows: '6', placeholder: 'Catatan psikolog (kekuatan, area pengembangan, kesesuaian untuk jabatan organisasi…)' }, ada && ada.catatan ? ada.catatan : saran.catatan || '');
+    if (saran.rekomendasi || saran.catatan) {
+      f.appendChild(el('div', { class: 'ringkasan-tes', style: 'margin-top:1rem' }, [
+        el('b', {}, 'Saran otomatis: ' + (saran.rekomendasi || 'belum dapat ditentukan')),
+        el('ul', {}, (saran.alasan || []).map(x => el('li', {}, x))),
+        el('button', { type: 'button', class: 'tombol garis kecil', onclick: () => {
+          d.aspek.forEach(a => { const s = saran.aspek[a.kode]; if (s && s.saran) { nilai[a.kode] = s.saran; const r = $('input[name="a-' + a.kode + '"][value="' + s.saran + '"]', tb); if (r) { $$('input[name="a-' + a.kode + '"]', tb).forEach(x => { x.dataset.tadi = ''; }); r.checked = true; r.dataset.tadi = '1'; } } });
+          if (saran.rekomendasi) rek.value = saran.rekomendasi;
+          if (saran.catatan) cat.value = saran.catatan;
+        } }, 'Pakai semua saran'),
+      ]));
+    }
     f.appendChild(el('div', { class: 'dua-kolom', style: 'margin-top:1rem' }, [
       el('label', { class: 'isian' }, [el('span', {}, 'Rekomendasi' + (sesi.jenis ? ' (' + sesi.jenis + ')' : '')), rek]),
       el('label', { class: 'isian' }, [el('span', {}, 'Catatan'), cat]),
     ]));
-    f.appendChild(el('p', { class: 'redup kecil' }, 'Saran dari tes dihitung dari skala pada kolom Rumus lembar Aspek dan dikonversi lewat Norma (KodeTes ASPEK). Psikolog menetapkan nilai akhir; klik ulang pilihan untuk mengosongkan.'));
+    f.appendChild(el('p', { class: 'redup kecil' }, 'Saran dihitung otomatis dari kategori skor tes (indikator per aspek di kolom Rumus lembar Aspek; arahkan kursor ke kolom saran untuk melihat rinciannya). Rekomendasi dan catatan adalah draf. Psikolog menetapkan nilai akhir; klik ulang pilihan untuk mengosongkan.'));
     const ok = await Dialog.tampil({ judul: 'Psikogram — ' + (d.taruna.nama || nit), isi: f, kelas: 'lebar',
       tombol: [{ teks: 'Batal', nilai: false }, { teks: 'Simpan psikogram', kelas: 'utama', nilai: true }] });
     if (!ok) return;

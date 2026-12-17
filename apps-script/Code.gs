@@ -43,8 +43,9 @@ const LEMBAR = {
     'Lainnya', 'KodeSesi', 'DiisiOleh', 'Diperbarui'],
   Subtes: ['KodeTes', 'KodeSubtes', 'Urutan', 'NamaSubtes', 'Jenis', 'DurasiDetik', 'Instruksi',
     'Materi', 'MateriDetik', 'Acak', 'Pengaturan'],
-  Soal: ['KodeSubtes', 'No', 'Contoh', 'Teks', 'Gambar', 'A', 'B', 'C', 'D', 'E', 'Kunci', 'Skala', 'SkalaKurang', 'F'],
-  Norma: ['KodeTes', 'Skala', 'Kelompok', 'Min', 'Max', 'Nilai', 'Kategori'],
+  Soal: ['KodeSubtes', 'No', 'Contoh', 'Teks', 'Gambar', 'A', 'B', 'C', 'D', 'E', 'Kunci', 'Skala', 'SkalaKurang', 'F', 'G', 'H'],
+  // Keterangan: teks tafsiran untuk rentang skor itu (mis. tafsiran skala MMPI), tampil di profil dan saran psikogram.
+  Norma: ['KodeTes', 'Skala', 'Kelompok', 'Min', 'Max', 'Nilai', 'Kategori', 'Keterangan'],
   Sesi: ['KodeSesi', 'Nama', 'Token', 'Baterai', 'Mulai', 'Selesai', 'Tingkat', 'Prodi', 'Aktif', 'Dibuat', 'DibuatOleh',
     'Jenis', 'DaftarNIT', 'Pengawasan', 'DetikCuplikan'],
   Peserta: ['Id', 'KodeSesi', 'NIT', 'Nama', 'Prodi', 'Tingkat', 'Kelas', 'JK', 'Masuk', 'Status', 'Progres',
@@ -85,6 +86,7 @@ const API_ = {
   layarSesi: layarSesi, layarPeserta: layarPeserta,
   riwayatTaruna: riwayatTaruna, simpanPsikogram: simpanPsikogram, imporPsikogram: imporPsikogram,
   rekapPsikogram: rekapPsikogram, cariTarunaAdmin: cariTarunaAdmin, imporBank: imporBank, diagnosa: diagnosa,
+  unggahGambar: unggahGambar,
 };
 
 function json_(o) {
@@ -356,7 +358,20 @@ function skorSubtes_(sub, jaw, seed) {
   const skala = {};
   const tambah = (kode, v) => { if (kode) skala[kode] = (skala[kode] || 0) + v; };
   let dijawab = 0;
-  if (sub.jenis === 'PG' || sub.jenis === 'ISIAN') {
+  if (sub.jenis === 'PG' && ya_(sub.atur.peta)) {
+    // Inventori Ya/Tidak (mis. MMPI): Skala "A=L+F|B=K" → pilihan A menambah 1 ke skala L dan F, dst.
+    // "skala=?,L,F,…" = daftar skala yang selalu dilaporkan; "kosong=?" = skala jumlah butir tak dijawab.
+    String(sub.atur.skala || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => { skala[x] = 0; });
+    let kosong = 0;
+    soal.forEach(q => {
+      const a = String(jaw[q.no] || '').toUpperCase();
+      if (!a) { kosong++; return; }
+      dijawab++;
+      const peta = petaSkala_(q.skala);
+      String(peta[a] || '').split('+').map(x => x.trim()).filter(Boolean).forEach(x => tambah(x, 1));
+    });
+    if (sub.atur.kosong) skala[String(sub.atur.kosong).trim()] = kosong;
+  } else if (sub.jenis === 'PG' || sub.jenis === 'ISIAN') {
     skala[sub.kode] = 0;
     soal.forEach(q => {
       const a = jaw[q.no];
@@ -604,6 +619,14 @@ function hitungHasilTes_(p, kodeTes) {
       skala[x] += sk[x];
     });
   });
+  // Pengaturan tes "koreksi=Hs:K,Pd:K" → Hs += Nilai Norma skala "Hs+K" untuk skor K (mis. koreksi K MMPI).
+  const tesIni = bank_().tes.find(t => t.kode === kodeTes) || { atur: {} };
+  if ((tesIni.atur || {}).koreksi) String(tesIni.atur.koreksi).split(',').forEach(x => {
+    const q = x.split(':').map(y => y.trim());
+    if (!q[0] || !q[1] || !(q[0] in skala) || !(q[1] in skala)) return;
+    const n = terapkanNorma_(kodeTes, q[0] + '+' + q[1], skala[q[1]], p);
+    if (n && n.nilai !== '' && !isNaN(Number(n.nilai))) skala[q[0]] += Number(n.nilai);
+  });
   const pgSaja = subs.length > 1 && subs.every(s => s.jenis === 'PG' || s.jenis === 'ISIAN');
   if (pgSaja) { skala.TOTAL = subs.reduce((a, s) => a + (skala[s.kode] || 0), 0); urut.push('TOTAL'); }
   const sh = sh_('Hasil');
@@ -654,7 +677,7 @@ function terapkanNorma_(kodeTes, skala, mentah, p) {
   const khusus = cocok.find(r => r.kelompok && cocokKelompok(r.kelompok));
   const umum = cocok.find(r => !r.kelompok);
   const r = khusus || umum;
-  return r ? { nilai: r.nilai, kategori: r.kategori } : null;
+  return r ? { nilai: r.nilai, kategori: r.kategori, keterangan: r.keterangan || '' } : null;
 }
 
 // ===================== API PSIKOLOG =====================
@@ -743,6 +766,7 @@ function hapusTes(d) {
 
 function adminData(d) {
   const a = admin_(d);
+  migrasiTafsir_();
   const peranSaya = a.p;
   const w0 = Date.now(), lap = n => jejak_('adminData: ' + n + ' ' + (Date.now() - w0) + ' ms');
   const b = bank_();
@@ -761,7 +785,7 @@ function adminData(d) {
       const pr = [];
       if (JENIS_SUBTES.indexOf(s.jenis) < 0) pr.push('Jenis "' + s.jenis + '" tidak dikenal');
       if (JENIS_ANGKA.indexOf(s.jenis) < 0 && !utama.length) pr.push('Belum ada soal');
-      if (s.jenis === 'PG' && utama.some(x => !x.kunci)) pr.push(utama.filter(x => !x.kunci).length + ' soal belum ada kunci');
+      if (s.jenis === 'PG' && !ya_(s.atur.peta) && utama.some(x => !x.kunci)) pr.push(utama.filter(x => !x.kunci).length + ' soal belum ada kunci');
       if (s.jenis === 'ISIAN' && utama.some(x => !x.kunci)) pr.push(utama.filter(x => !x.kunci).length + ' soal belum ada kunci');
       if ((s.jenis === 'PASANGAN' || s.jenis === 'MOSTLEAST') && utama.some(x => String(x.skala).trim() !== '-' && !Object.keys(petaSkala_(x.skala)).length)) pr.push('Ada soal tanpa pemetaan skala');
       if (s.jenis === 'LIKERT' && utama.some(x => !x.skala)) pr.push('Ada soal tanpa kode skala');
@@ -892,7 +916,17 @@ function hasilSesi(d) {
   });
   const urutTes = sesi.baterai;
   kolom.sort((x, y) => urutTes.indexOf(x.tes) - urutTes.indexOf(y.tes));
-  return { sesi: sesi, kolom: kolom, baris: Object.keys(per).map(k => per[k]).sort((x, y) => String(x.nama).localeCompare(String(y.nama), 'id')) };
+  // Ringkasan per tes (IQ + kategori, tipe kepribadian/kepemimpinan, skala menonjol) untuk tabel utama.
+  const tes = urutTes.map(kt => { const t = b.tes.find(x => x.kode === kt) || {}; return { kode: kt, nama: t.nama || kt, kategori: t.kategori || '' }; });
+  Object.keys(per).forEach(id => {
+    const q = per[id];
+    q.ringkas = {};
+    tes.forEach(t => {
+      const rows = kolom.filter(k => k.tes === t.kode && q.nilai[k.kunci]).map(k => ({ skala: k.skala, mentah: q.nilai[k.kunci].m, nilai: q.nilai[k.kunci].n, kategori: q.nilai[k.kunci].k }));
+      if (rows.length) { const rg = ringkasTes_(t.kode, rows, t.kategori); q.ringkas[t.kode] = { teks: rg.teks, tanda: rg.tanda }; }
+    });
+  });
+  return { sesi: sesi, tes: tes, kolom: kolom, baris: Object.keys(per).map(k => per[k]).sort((x, y) => String(x.nama).localeCompare(String(y.nama), 'id')) };
 }
 
 function detailPeserta(d) {
@@ -915,10 +949,11 @@ function detailPeserta(d) {
         lajur: skor && skor.lajur ? skor.lajur : null, pauli: !!(skor && skor.pauli), salah: skor && skor.salah ? skor.salah : null,
       };
     });
-    return {
-      kode: t.kode, nama: t.nama, kategori: t.kategori, subtes: subs,
-      skala: hasil.filter(r => r.KodeTes === kt).map(r => ({ skala: r.Skala, mentah: r.Mentah, nilai: r.Nilai, kategori: r.Kategori })),
-    };
+    const skala = hasil.filter(r => r.KodeTes === kt).map(r => {
+      const n = terapkanNorma_(kt, String(r.Skala), Number(r.Mentah), p);
+      return { skala: r.Skala, nama: namaSkala_(kt, String(r.Skala)), mentah: r.Mentah, nilai: r.Nilai, kategori: r.Kategori, keterangan: n ? n.keterangan : '' };
+    });
+    return { kode: t.kode, nama: t.nama, kategori: t.kategori, subtes: subs, skala: skala, ringkas: ringkasTes_(t.kode, skala, t.kategori) };
   });
   return {
     sesi: { kode: sesi.kode, nama: sesi.nama, jenis: sesi.jenis },
@@ -1016,6 +1051,35 @@ function bersihkanCache(d) {
 }
 
 // ===================== DATA: SESI, PESERTA, BANK SOAL =====================
+// Unggah gambar soal ke folder Drive privat (GAMBAR_FOLDER_ID / "Psikotes Online - Gambar Soal").
+// d.berkas = [{nama, data (base64), tipe}]; berkas bernama sama dipindah ke Sampah lalu diganti.
+function unggahGambar(d) {
+  adminSaja_(d);
+  const berkas = d.berkas || [];
+  if (!berkas.length) throw new Error('Tidak ada berkas.');
+  let id = prop_('GAMBAR_FOLDER_ID');
+  let folder = null;
+  if (id) { try { folder = DriveApp.getFolderById(id); } catch (e) { folder = null; } }
+  if (!folder) {
+    const it = DriveApp.getFoldersByName(NAMA_FOLDER_GAMBAR);
+    folder = it.hasNext() ? it.next() : DriveApp.createFolder(NAMA_FOLDER_GAMBAR);
+    setProp_('GAMBAR_FOLDER_ID', folder.getId());
+    cache_().remove('GAMBAR:tidakada');
+  }
+  const hasil = [];
+  berkas.forEach(b => {
+    const nama = String(b.nama || '').replace(/[\\/:*?"<>|]/g, '').trim();
+    if (!/\.(png|jpe?g|gif|webp)$/i.test(nama)) throw new Error('Bukan berkas gambar: ' + nama);
+    const lama = folder.getFilesByName(nama);
+    while (lama.hasNext()) lama.next().setTrashed(true);
+    const blob = Utilities.newBlob(Utilities.base64Decode(String(b.data || '')), b.tipe || 'image/png', nama);
+    folder.createFile(blob);
+    hasil.push(nama);
+  });
+  setProp_('VERSI_BANK', String(Date.now())); // peta gambar dibaca ulang
+  return { tersimpan: hasil.length, folder: folder.getName() };
+}
+
 function semuaSesi_() {
   const c = cache_().get('SESI');
   if (c) return JSON.parse(c);
@@ -1217,7 +1281,7 @@ function soal_(kodeSubtes) {
       const k = String(r.KodeSubtes).trim();
       (semua[k] = semua[k] || []).push({
         no: String(r.No).trim(), contoh: ya_(r.Contoh), teks: String(r.Teks || ''), gambar: urlGambar_(r.Gambar),
-        opsi: ['A', 'B', 'C', 'D', 'E', 'F'].map(h => ({ h: h, t: String(r[h] === undefined ? '' : r[h]) }))
+        opsi: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(h => ({ h: h, t: String(r[h] === undefined ? '' : r[h]) }))
           .filter(o => o.t !== '').map(o => ({ h: o.h, t: /^(img:|https?:\/\/|drive:|file:)/i.test(o.t) ? 'img:' + urlGambar_(o.t.replace(/^img:/i, '')) : o.t })),
         kunci: String(r.Kunci || '').trim(), skala: String(r.Skala || '').trim(), skalaK: String(r.SkalaKurang || '').trim(),
       });
@@ -1280,6 +1344,7 @@ function norma_() {
   const out = baca_('Norma').filter(r => r.KodeTes && r.Skala).map(r => ({
     tes: String(r.KodeTes).trim(), skala: String(r.Skala).trim(), kelompok: String(r.Kelompok || '').trim(),
     min: angka_(r.Min, -1e9), max: angka_(r.Max, 1e9), nilai: r.Nilai, kategori: String(r.Kategori || ''),
+    keterangan: String(r.Keterangan || ''),
   }));
   cacheSimpan_(kunci, out, 3600);
   return out;
