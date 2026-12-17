@@ -52,5 +52,5 @@ if [ -n "${DEPLOYMENT_ID:-}" ] && [ -f .clasp.json ] && [ -n "$sekarang" ] && [ 
   rm -f "$DATA_UJI"
 fi
 
-[ ${#laporan[@]} -gt 0 ] && pesan "Sinkron psikotes-online → $(IFS='; '; echo "${laporan[*]}")"
+if [ ${#laporan[@]} -gt 0 ]; then gabung="${laporan[0]}"; for x in "${laporan[@]:1}"; do gabung="$gabung · $x"; done; pesan "Sinkron psikotes-online → $gabung"; fi
 exit 0
