@@ -1054,32 +1054,16 @@ function norma_() {
 function dbTaruna_() {
   const c = cacheAmbil_('DB');
   if (c) return c;
-  const id = prop_('DB_SHEET_ID');
-  jejak_('db: buka ' + (id ? 'spreadsheet reservasi' : 'lembar lokal'));
-  const book = id ? SpreadsheetApp.openById(id) : ss_();
-  const sh = book.getSheetByName(prop_('NAMA_LEMBAR_DATABASE') || LEMBAR_DATABASE);
-  if (!sh) { jejak_('db: lembar tidak ditemukan'); return null; }
-  const nBaris = sh.getLastRow(), nKolom = sh.getLastColumn();
-  jejak_('db: ukuran ' + nBaris + ' x ' + nKolom);
-  if (nBaris < 2 || nKolom < 1) return null;
-  // Baca 10 baris teratas untuk mencari judul kolom, lalu hanya kolom yang dipakai (hemat memori & waktu).
-  const atas = sh.getRange(1, 1, Math.min(10, nBaris), nKolom).getDisplayValues();
-  for (let i = 0; i < atas.length; i++) {
-    const m = petaKolom_(atas[i]);
+  const v = nilaiDbTaruna_();
+  if (!v || v.length < 2) return null;
+  for (let i = 0; i < Math.min(10, v.length); i++) {
+    const m = petaKolom_(v[i]);
     if (m.nama < 0 || m.nit < 0) continue;
-    const kunci = Object.keys(m).filter(k => m[k] >= 0);
-    const jumlah = nBaris - (i + 1);
-    if (jumlah < 1) return [];
-    const kolom = {};
-    kunci.forEach(k => {
-      kolom[k] = sh.getRange(i + 2, m[k] + 1, jumlah, 1).getDisplayValues();
-    });
-    jejak_('db: terbaca ' + jumlah + ' baris, kolom ' + kunci.join(','));
     const rows = [];
-    for (let j = 0; j < jumlah; j++) {
-      const g = key => (kolom[key] ? String(kolom[key][j][0]).trim() : '');
+    for (let j = i + 1; j < v.length; j++) {
+      const g = key => (m[key] >= 0 && v[j][m[key]] != null ? String(v[j][m[key]]).trim() : '');
       if (!g('nama') || !g('nit')) continue;
-      if (kolom.status && !/^aktif/i.test(g('status'))) continue;
+      if (m.status >= 0 && !/^aktif/i.test(g('status'))) continue;
       const tahun = tahunAngkatan_(g('angkatan'), g('nit'));
       rows.push({
         nit: g('nit'), nama: g('nama'), prodi: g('prodi') || '-', kelas: g('kelas'), jk: normJk_(g('jk')),
@@ -1087,13 +1071,41 @@ function dbTaruna_() {
         angkatan: g('angkatan') || (tahun ? labelAngkatan_(tahun) : ''), usia: usiaDari_(g('ttl')),
       });
     }
-    jejak_('db: ' + rows.length + ' taruna aktif');
+    jejak_('db: ' + rows.length + ' taruna aktif dari ' + (v.length - i - 1) + ' baris');
     try { cacheSimpan_('DB', rows, 600); } catch (e) { jejak_('db: cache gagal ' + e.message); }
-    jejak_('db: selesai');
     return rows;
   }
-  jejak_('db: judul kolom NIT/Nama tidak ditemukan');
+  jejak_('db: judul kolom NIT/Nama tidak ditemukan di 10 baris teratas');
   return null;
+}
+
+// Nilai tampilan lembar Database Taruna sebagai larik 2D.
+// Spreadsheet reservasi dibaca lewat Sheets API (layanan lanjutan "Sheets"): hanya nilai satu lembar yang
+// diambil, sehingga tidak perlu membuka seluruh spreadsheet (openById pada spreadsheet besar bisa
+// membuat eksekusi berhenti tanpa jawaban).
+function nilaiDbTaruna_() {
+  const id = prop_('DB_SHEET_ID');
+  const nama = prop_('NAMA_LEMBAR_DATABASE') || LEMBAR_DATABASE;
+  if (id && typeof Sheets !== 'undefined') {
+    jejak_('db: baca lewat Sheets API');
+    let r;
+    try {
+      r = Sheets.Spreadsheets.Values.get(id, "'" + nama.replace(/'/g, "''") + "'", { valueRenderOption: 'FORMATTED_VALUE' });
+    } catch (e) {
+      const p = String(e.message || e);
+      if (/permission|izin|403/i.test(p)) throw new Error('Akun Apps Script belum punya akses ke spreadsheet Reservasi Konseling (DB_SHEET_ID). Bagikan spreadsheet itu ke akun pemilik skrip ini.');
+      if (/unable to parse range|not found|404/i.test(p)) throw new Error('Lembar "' + nama + '" atau spreadsheet DB_SHEET_ID tidak ditemukan. Periksa ID dan nama lembarnya.');
+      throw e;
+    }
+    const v = (r && r.values) || [];
+    jejak_('db: terbaca ' + v.length + ' baris');
+    return v;
+  }
+  jejak_('db: buka ' + (id ? 'spreadsheet reservasi (openById)' : 'lembar lokal'));
+  const book = id ? SpreadsheetApp.openById(id) : ss_();
+  const sh = book.getSheetByName(nama);
+  if (!sh || sh.getLastRow() < 2) return null;
+  return sh.getDataRange().getDisplayValues();
 }
 
 // Catatan langkah terakhir di server (untuk mendiagnosis kegagalan yang tidak sempat membalas).
