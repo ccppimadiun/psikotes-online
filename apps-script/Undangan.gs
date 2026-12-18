@@ -67,7 +67,7 @@ function infoUndangan(d) {
     tanpaEmail: sasaran.filter(t => !t.email).map(t => ({ nit: t.nit, nama: t.nama, prodi: t.prodi, kelas: t.kelas }))
       .sort((x, y) => x.nama.localeCompare(y.nama, 'id')),
     kuota: sisaKuotaEmail_(),
-    pengirim: Session.getEffectiveUser().getEmail(),
+    pengirim: emailPengirim_(),
     contoh: (function () { const x = isiUndangan_(sesi, contoh, Object.assign({ lokasi: sesi.lokasi }, d)); return { subjek: x.subjek, html: x.pratinjau }; })(),
   };
 }
@@ -218,4 +218,10 @@ function jadwalIndonesia_(mulai, selesai) {
   if (!selesai) return a.tgl + ', mulai ' + a.jam;
   const b = pecah(selesai);
   return a.tgl + ', ' + a.jam + ' sampai ' + (b.tgl === a.tgl ? '' : b.tgl + ', ') + b.jam;
+}
+
+// Alamat akun pengirim hanya untuk ditampilkan; Session.getEffectiveUser butuh izin userinfo.email
+// yang tidak selalu diberikan, jadi kosongkan saja bila tidak diizinkan (dasbor menulis "akun pemilik Apps Script").
+function emailPengirim_() {
+  try { return Session.getEffectiveUser().getEmail() || ''; } catch (e) { return ''; }
 }
