@@ -83,7 +83,7 @@
         el('div', { class: 'kecil' }, s.baterai.map(namaTes).join(' → ')),
         el('div', { class: 'redup kecil' }, (s.mulai ? formatWaktu(s.mulai) : 'Kapan saja') + ' s.d. ' + (s.selesai ? formatWaktu(s.selesai) : 'ditutup manual')),
         el('div', { class: 'kecil' }, [el('span', { class: 'redup' }, 'Tujuan: '), s.tujuan || s.jenis]),
-        el('div', { class: 'baris kecil' }, [el('span', { class: 'lencana ' + (s.pengawasan === 'standar' ? 'abu' : 'kuning') }, NAMA_AWAS[s.pengawasan] || s.pengawasan)]),
+        el('div', { class: 'baris kecil' }, [el('span', { class: 'lencana ' + (s.pengawasan === 'standar' ? 'abu' : 'kuning') }, NAMA_AWAS[s.pengawasan] || s.pengawasan), s.pratinjau ? el('span', { class: 'lencana kuning' }, 'Pratinjau') : null]),
         el('div', { class: 'redup kecil' }, 'Sasaran: ' + teksSasaran(s)),
         el('div', { class: 'baris', style: 'margin-top:.4rem' }, [
           el('button', { class: 'tombol kecil utama', onclick: () => { A.pilihSesi = s.kode; ganti('pantau'); } }, 'Pantau'),
@@ -187,7 +187,7 @@
   }
 
   async function formSesi(s) {
-    s = s || { nama: '', token: '', baterai: [], tingkat: [], prodi: [], aktif: true, tujuan: '', daftarNit: [], pengawasan: 'standar', detikCuplikan: 15 };
+    s = s || { nama: '', token: '', baterai: [], tingkat: [], prodi: [], aktif: true, tujuan: '', daftarNit: [], pengawasan: 'standar', detikCuplikan: 15, pratinjau: false };
     const f = el('form', { autocomplete: 'off' });
     const nama = el('input', { type: 'text', value: s.nama, placeholder: 'Contoh: Asesmen Rutin 2026 — Tingkat 2' });
     const saran = el('datalist', { id: 'saran-tujuan' }, A.data.jenisAsesmen.filter(j => j !== 'Lainnya').map(j => el('option', { value: j })));
@@ -252,6 +252,12 @@
     awas.addEventListener('change', perbaruiAwas);
     setTimeout(perbaruiAwas, 0);
     f.appendChild(el('label', { class: 'isian' }, [el('span', {}, 'Token sesi'), token]));
+    const pratinjau = el('input', { type: 'checkbox', checked: s.pratinjau ? 'checked' : null });
+    f.appendChild(el('label', { class: 'baris', style: 'gap:.6rem;align-items:flex-start;margin-bottom:1rem' }, [pratinjau, el('div', {}, [
+      el('div', { class: 'tebal' }, 'Mode pratinjau (untuk psikolog/admin mengecek soal)'),
+      el('div', { class: 'redup kecil' }, 'Waktu tidak dibatasi, soal boleh dikosongkan, subtes & hafalan boleh dilewati, Kraepelin/Pauli dapat dihentikan. ' +
+        'Masuk dengan NIT berawalan UJI (mis. UJI01) agar tidak tercampur dengan data taruna. Jangan dipakai untuk tes taruna sungguhan.'),
+    ])]));
     const urutan = s.baterai.slice();
     $$('input[type=checkbox]', pilih).forEach(c => c.addEventListener('change', () => {
       const i = urutan.indexOf(c.value);
@@ -268,6 +274,7 @@
         mulai: mulai.value ? new Date(mulai.value).toISOString() : '', selesai: selesai.value ? new Date(selesai.value).toISOString() : '',
         tingkat: $$('input:checked', cT).map(x => x.value), prodi: [],
         tujuan: tujuan.value.trim(), daftarNit: daftar.value, pengawasan: awas.value, detikCuplikan: Number(detik.value) || 15,
+        pratinjau: pratinjau.checked,
       } }, 'Menyimpan…');
       toast('Sesi tersimpan. Token: ' + r.token, 'ok');
       A.pilihSesi = r.kode;

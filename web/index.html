@@ -83,10 +83,14 @@
         <div class="instruksi-teks" id="i-teks"></div>
         <div id="i-contoh"></div>
       </div>
-      <div class="kartu peringatan" style="box-shadow:none">
+      <div class="kartu peringatan pratinjau-saja tersembunyi" style="box-shadow:none">
+        <b>Mode pratinjau.</b> Waktu tidak dibatasi (kecuali Kraepelin/Pauli yang berjalan per lajur), soal boleh dikosongkan, dan subtes boleh dilewati.
+      </div>
+      <div class="kartu peringatan bukan-pratinjau" style="box-shadow:none">
         Waktu mulai berjalan setelah Anda menekan <b>Mulai mengerjakan</b> dan tidak dapat dihentikan.
       </div>
       <div class="baris" style="justify-content:flex-end;margin-top:1rem">
+        <button id="i-lewati" class="tombol garis besar pratinjau-saja tersembunyi" type="button">Lewati subtes ini</button>
         <button id="i-mulai" class="tombol aksen besar" type="button">Mulai mengerjakan</button>
       </div>
     </div>
@@ -99,7 +103,8 @@
       <div class="pewaktu" id="h-waktu">0:00</div>
     </div></div>
     <div class="wadah"><div class="materi" id="h-teks"></div>
-      <p class="redup kecil tengah" style="margin-top:1rem">Soal muncul otomatis setelah waktu hafalan habis. Materi tidak dapat dilihat lagi.</p></div>
+      <p class="redup kecil tengah" style="margin-top:1rem">Soal muncul otomatis setelah waktu hafalan habis. Materi tidak dapat dilihat lagi.</p>
+      <p class="tengah pratinjau-saja tersembunyi"><button id="h-lewati" class="tombol garis" type="button">Lewati hafalan (pratinjau)</button></p></div>
   </section>
 
   <!-- 5. Soal -->
@@ -146,6 +151,7 @@
         </div>
         <div class="papan-tik" id="k-papan"></div>
         <button class="tombol aksen besar blok tersembunyi" id="k-garis" type="button">GARIS <span class="kecil">(Enter / Spasi)</span></button>
+        <button class="tombol garis blok pratinjau-saja tersembunyi" id="k-hentikan" type="button" style="margin-top:.6rem">Hentikan (pratinjau)</button>
       </div>
     </div>
     <div class="pindah" id="k-pindah">PINDAH!</div>

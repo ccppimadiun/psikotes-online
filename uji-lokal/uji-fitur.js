@@ -357,6 +357,34 @@ const REK = ['Sangat Disarankan', 'Disarankan', 'Dipertimbangkan', 'Kurang Disar
     await harusGagal(api('perbaruiPetunjuk', { t: T, subtes: 'TIDAK-ADA', instruksi: 'x' }), /tidak ditemukan/, 'subtes tak dikenal ditolak');
   }
 
+  console.log('11. Sesi pratinjau (tanpa batas waktu, boleh kosong)');
+  {
+    const sp = await api('simpanSesi', { t: T, sesi: { nama: 'Pratinjau soal', tujuan: 'Cek soal', baterai: ['BIG5', 'KRAEPELIN'], token: 'PRATIN', pratinjau: true } });
+    data = await api('adminData', { t: T });
+    cek(data.sesi.find(s => s.kode === sp.kode).pratinjau === true, 'sesi tersimpan sebagai pratinjau');
+    const m = await api('masuk', { nit: 'UJI01', token: 'PRATIN', perangkat: 'pr1' });
+    cek(m.sesi.pratinjau === true, 'peserta tahu sesi pratinjau');
+    let urutan = m.urutan, n = 0;
+    while (urutan.some(u => u.status !== 'selesai')) {
+      const u = urutan.find(x => x.status !== 'selesai');
+      const b = await api('bukaSubtes', { t: m.token, kode: u.kode });
+      const s = await api('mulaiSubtes', { t: m.token, kode: u.kode });
+      if (u.jenis === 'KRAEPELIN') cek(!s.tanpaWaktu, 'Kraepelin tetap berjalan per lajur');
+      else cek(b.pratinjau && s.tanpaWaktu && !s.wajibLengkap, u.kode + ': tanpa waktu, tidak wajib lengkap');
+      const r = await api('selesaiSubtes', { t: m.token, kode: u.kode, jawaban: {} });
+      urutan = r.urutan; n++;
+    }
+    cek(n >= 2, n + ' subtes selesai tanpa jawaban');
+    const biasa = await api('simpanSesi', { t: T, sesi: { nama: 'Biasa', tujuan: 'Uji', baterai: ['BIG5'], token: 'BIASA1' } });
+    const mb = await api('masuk', { nit: 'UJI02', token: 'BIASA1', perangkat: 'pr2' });
+    const kb = mb.urutan[0].kode;
+    await api('bukaSubtes', { t: mb.token, kode: kb });
+    const sb = await api('mulaiSubtes', { t: mb.token, kode: kb });
+    cek(!sb.tanpaWaktu && sb.wajibLengkap && !sb.pratinjau, 'sesi biasa tetap berwaktu & wajib lengkap');
+    await harusGagal(api('selesaiSubtes', { t: mb.token, kode: kb, jawaban: {} }), /belum dijawab/, 'sesi biasa menolak jawaban kosong');
+    void biasa;
+  }
+
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');
   process.exit(gagal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

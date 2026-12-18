@@ -59,6 +59,8 @@
       LS.set('psikotes:login', { nit: nit, token: tokenSesi });
       S.token = r.token; S.peserta = r.peserta; S.sesi = r.sesi; S.urutan = r.urutan;
       kunciAJ = 'psikotes:' + S.sesi.kode + ':' + S.peserta.nit;
+      document.querySelectorAll('.pratinjau-saja').forEach(x => x.classList.toggle('tersembunyi', !S.sesi.pratinjau));
+      document.querySelectorAll('.bukan-pratinjau').forEach(x => x.classList.toggle('tersembunyi', !!S.sesi.pratinjau));
       S.pel = Number(LS.get(kunciAJ + ':pel')) || 0;
       pasangTandaAir();
       Pengawas.atur({ mode: S.sesi.pengawasan || 'standar', detik: S.sesi.detikCuplikan || 15, token: S.token,
@@ -100,7 +102,7 @@
     layar('layar-beranda');
     const p = S.peserta;
     $('#b-sapa').textContent = 'Selamat datang, ' + p.nama;
-    $('#b-sesi').textContent = S.sesi.nama;
+    $('#b-sesi').textContent = S.sesi.nama + (S.sesi.pratinjau ? ' (pratinjau)' : '');
     const dl = $('#b-identitas');
     dl.innerHTML = '';
     [['NIT', p.nit], ['Program studi', p.prodi], ['Tingkat', p.tingkat || '-'], ['Kelas', p.kelas || '-']].forEach(x => {
@@ -763,6 +765,22 @@
       perbaruiKisi();
     });
     $('#s-selesai').addEventListener('click', konfirmasiSelesai);
+    // Mode pratinjau (sesi uji psikolog): lewati subtes, lewati hafalan, hentikan Kraepelin/Pauli.
+    $('#i-lewati').addEventListener('click', async () => {
+      if (!(await Dialog.tanya('Lewati subtes?', '<p>Subtes ini ditandai selesai tanpa jawaban.</p>', 'Ya, lewati', 'Batal'))) return;
+      memuat(true, 'Melewati subtes…');
+      try {
+        await Api.panggil('mulaiSubtes', { t: S.token, kode: S.info.kode, pelanggaran: S.pel });
+        const r = await Api.panggil('selesaiSubtes', { t: S.token, kode: S.info.kode, jawaban: {}, pelanggaran: S.pel });
+        memuat(false);
+        LS.del(kunciAJ + ':' + S.info.kode);
+        setelahSelesai(r);
+      } catch (e) { galatUmum(e); }
+    });
+    $('#h-lewati').addEventListener('click', () => { S.materiSampai = 0; tampilSoal(); });
+    $('#k-hentikan').addEventListener('click', async () => {
+      if (await Dialog.tanya('Hentikan subtes?', '<p>Jawaban sampai saat ini dikirim dan subtes ditandai selesai.</p>', 'Ya, hentikan', 'Lanjutkan')) kirimSelesai(false);
+    });
     $('#k-garis').addEventListener('pointerdown', e => { e.preventDefault(); garisPauli(); });
     $('#j-lanjut').addEventListener('click', () => { masukLayarPenuh(); lanjut(); });
     const keluar = async () => {

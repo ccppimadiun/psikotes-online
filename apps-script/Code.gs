@@ -48,7 +48,7 @@ const LEMBAR = {
   // Keterangan: teks tafsiran untuk rentang skor itu (mis. tafsiran skala MMPI), tampil di profil dan saran psikogram.
   Norma: ['KodeTes', 'Skala', 'Kelompok', 'Min', 'Max', 'Nilai', 'Kategori', 'Keterangan'],
   Sesi: ['KodeSesi', 'Nama', 'Token', 'Baterai', 'Mulai', 'Selesai', 'Tingkat', 'Prodi', 'Aktif', 'Dibuat', 'DibuatOleh',
-    'Jenis', 'DaftarNIT', 'Pengawasan', 'DetikCuplikan', 'Lokasi'],
+    'Jenis', 'DaftarNIT', 'Pengawasan', 'DetikCuplikan', 'Lokasi', 'Pratinjau'],
   Peserta: ['Id', 'KodeSesi', 'NIT', 'Nama', 'Prodi', 'Tingkat', 'Kelas', 'JK', 'Masuk', 'Status', 'Progres',
     'Pelanggaran', 'Terakhir', 'Perangkat', 'Log', 'Usia', 'Angkatan'],
   Jawaban: ['Id', 'KodeSesi', 'NIT', 'KodeSubtes', 'Mulai', 'Selesai', 'Jawaban', 'Skor', 'DurasiDetik', 'Pelanggaran'],
@@ -145,7 +145,7 @@ function masuk(d) {
   return {
     token: buatToken_({ j: 'T', s: sesi.kode, n: nit, d: perangkat, x: now + JAM_TOKEN_TARUNA * 3600000 }),
     peserta: { nama: p.Nama, nit: p.NIT, prodi: p.Prodi, tingkat: p.Tingkat, kelas: p.Kelas },
-    sesi: { kode: sesi.kode, nama: sesi.nama, jenis: sesi.jenis, pengawasan: sesi.pengawasan, detikCuplikan: sesi.detikCuplikan },
+    sesi: { kode: sesi.kode, nama: sesi.nama, jenis: sesi.jenis, pengawasan: sesi.pengawasan, detikCuplikan: sesi.detikCuplikan, pratinjau: !!sesi.pratinjau },
     urutan: daftarUrutan_(sesi, p),
   };
 }
@@ -172,7 +172,7 @@ function bukaSubtes(d) {
     durasi: durasiSubtes_(sub), instruksi: sub.instruksi, atur: sub.atur, materiDetik: sub.materiDetik,
     jumlahSoal: sub.jenis === 'KRAEPELIN' ? Number(sub.atur.lajur || 45) : sub.jenis === 'PAULI' ? Math.ceil(durasiSubtes_(sub) / intervalPauli_(sub)) : semua.filter(q => !q.contoh).length,
     contoh: semua.filter(q => q.contoh).map(q => soalPublik_(q, true)),
-    sudahMulai: !!prog.mulai,
+    sudahMulai: !!prog.mulai, pratinjau: !!k.sesi.pratinjau,
   };
 }
 
@@ -188,7 +188,8 @@ function mulaiSubtes(d) {
       const ada = p.Progres[sub.kode];
       if (ada && ada.mulai) return ada;
       const materiMs = sub.materi ? sub.materiDetik * 1000 : 0;
-      const dur = durasiSubtes_(sub);
+      // Sesi pratinjau: tanpa batas waktu (kecuali Kraepelin/Pauli yang berjalan per lajur).
+      const dur = k.sesi.pratinjau && JENIS_ANGKA.indexOf(sub.jenis) < 0 ? 0 : durasiSubtes_(sub);
       const baru = { mulai: now, materiSampai: now + materiMs, batas: now + materiMs + (dur ? dur * 1000 : BATAS_TANPA_WAKTU_MS), tanpaWaktu: !dur };
       p.Progres[sub.kode] = baru;
       p.Terakhir = new Date();
@@ -207,7 +208,7 @@ function mulaiSubtes(d) {
   const out = {
     kode: sub.kode, jenis: sub.jenis, atur: sub.atur, nama: sub.nama, namaTes: sub.namaTes, kategori: sub.kategori,
     sisaMs: prog.batas - now, durasi: durasiSubtes_(sub), tanpaWaktu: !!prog.tanpaWaktu,
-    wajibLengkap: wajibLengkap_(sub),
+    wajibLengkap: !k.sesi.pratinjau && wajibLengkap_(sub), pratinjau: !!k.sesi.pratinjau,
     materiMs: Math.max(0, (prog.materiSampai || 0) - now), materi: now < (prog.materiSampai || 0) ? sub.materi : '',
     jawaban: cacheAmbil_(kunciJawaban_(k.p.Id, sub.kode)) || {},
   };
@@ -309,7 +310,7 @@ function selesaiSubtes(d) {
       jawaban = cacheAmbil_(kunciJawaban_(p.Id, sub.kode)) || jawaban || {};
     }
     // Tes kepribadian/sikap (bukan inteligensi): semua butir wajib dijawab sebelum selesai, kecuali waktu habis.
-    if (wajibLengkap_(sub) && (prog.tanpaWaktu || now < prog.batas - 5000)) {
+    if (!k.sesi.pratinjau && wajibLengkap_(sub) && (prog.tanpaWaktu || now < prog.batas - 5000)) {
       const kosong = soal_(sub.kode).filter(q => !q.contoh && !terjawab_(sub.jenis, jawaban[q.no])).map(q => q.no);
       if (kosong.length) throw new Error('Masih ada ' + kosong.length + ' soal yang belum dijawab (nomor ' + kosong.slice(0, 10).join(', ') + (kosong.length > 10 ? ', …' : '') + '). Semua soal pada tes ini wajib dijawab.');
     }
@@ -895,6 +896,7 @@ function simpanSesi(d) {
       DaftarNIT: (Array.isArray(s.daftarNit) ? s.daftarNit : String(s.daftarNit || '').split(/[\s,;]+/)).map(samaNit_).filter(Boolean).join(', '),
       Pengawasan: PENGAWASAN.indexOf(s.pengawasan) >= 0 ? s.pengawasan : 'standar',
       DetikCuplikan: Math.max(5, Number(s.detikCuplikan) || 15),
+      Pratinjau: s.pratinjau ? 'Ya' : 'Tidak',
     };
     if (!isi.Jenis) isi.Jenis = JENIS_ASESMEN[0];
     lepasValidasiTujuan_();
@@ -1154,6 +1156,7 @@ function semuaSesi_() {
     pengawasan: PENGAWASAN.indexOf(String(r.Pengawasan || '').toLowerCase()) >= 0 ? String(r.Pengawasan).toLowerCase() : 'standar',
     detikCuplikan: Math.max(5, Number(r.DetikCuplikan) || 15),
     lokasi: String(r.Lokasi || ''),
+    pratinjau: ya_(r.Pratinjau),
   }));
   cache_().put('SESI', JSON.stringify(out), 120);
   return out;
