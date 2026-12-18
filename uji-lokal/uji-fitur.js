@@ -301,6 +301,35 @@ const REK = ['Sangat Disarankan', 'Disarankan', 'Dipertimbangkan', 'Kurang Disar
     cek(/Taraf kecerdasan: IQ/.test(sr.saran.catatan) && /MMPI:/.test(sr.saran.catatan) && /Gaya kepemimpinan/.test(sr.saran.catatan), 'draf catatan memuat IQ, gaya kepemimpinan, MMPI');
   }
 
+  console.log('9. Undangan email');
+  {
+    const su = await api('simpanSesi', { t: T, sesi: { nama: 'Undangan Tingkat 1', tujuan: 'Asesmen Rutin Tahunan', baterai: ['DEMO-LEAD'], token: 'UND001', tingkat: ['1'],
+      mulai: '2027-01-04T01:00:00.000Z', selesai: '2027-01-04T03:30:00.000Z' } });
+    const info = await api('infoUndangan', { t: T, kodeSesi: su.kode, url: 'https://contoh/index.html' });
+    cek(info.sasaran > 0 && info.adaEmail === info.sasaran - info.tanpaEmail.length, 'info undangan: ' + info.sasaran + ' sasaran, ' + info.adaEmail + ' ber-email, ' + info.tanpaEmail.length + ' tanpa email');
+    cek(info.contoh.html.indexOf('Senin, 4 Januari 2027, 08.00 WIB sampai 10.30 WIB') >= 0, 'jadwal di email: "Senin, 4 Januari 2027, 08.00 WIB sampai 10.30 WIB"');
+    cek(info.contoh.html.indexOf('paling lambat pukul 07.45 WIB') >= 0, 'jam hadir 15 menit sebelum mulai (07.45 WIB)');
+    cek(/Hormat kami,<br>Tim Psikologi PPI Madiun<\/p>/.test(info.contoh.html) && (info.contoh.html.match(/data:image\/png;base64/g) || []).length === 3, 'penutup Tim Psikologi PPI Madiun dan 3 logo di kop');
+    cek(info.contoh.html.indexOf('UND001') < 0 && !/ortu/.test(JSON.stringify(info)), 'token tidak tercantum bawaan & email orang tua tidak dipakai');
+    const m = { t: T, kodeSesi: su.kode, url: 'https://contoh/index.html', instansi: 'PPI', lokasi: 'Lab Komputer B', hanyaBelumMasuk: true, mulaiKirim: Date.now() };
+    await harusGagal(api('kirimUndangan', Object.assign({}, m, { lokasi: ' ' })), /Lokasi/, 'lokasi kosong ditolak');
+    const r1 = await api('kirimUndangan', m);
+    cek(r1.terkirim === info.adaEmail && r1.sisa === 0 && !r1.gagal.length, 'terkirim ' + r1.terkirim + ' undangan');
+    const r2 = await api('kirimUndangan', Object.assign({}, m, { mulaiKirim: Date.now() }));
+    cek(r2.terkirim === 0, 'pengiriman kedua tidak mengirim dua kali');
+    const r3 = await api('kirimUndangan', Object.assign({}, m, { ulang: true, sertakanToken: true, mulaiKirim: Date.now() }));
+    cek(r3.terkirim === info.adaEmail, 'kirim ulang (dengan token) mengirim ' + r3.terkirim);
+    const info2 = await api('infoUndangan', { t: T, kodeSesi: su.kode });
+    cek(info2.sudahDiundang === info.adaEmail, 'tercatat sudah diundang: ' + info2.sudahDiundang);
+    cek(info2.sesi.lokasi === 'Lab Komputer B' && /Lab Komputer B/.test(info2.contoh.html), 'lokasi tersimpan di sesi dan muncul di email');
+    await api('simpanAkun', { t: T, akun: { kode: 'PSIUND', nama: 'Psikolog Undangan', pin: '246810', peran: 'Psikolog', aktif: true } }).catch(() => null);
+    const ps = await api('adminMasuk', { kode: 'PSIUND', pin: '246810' }).catch(() => null);
+    if (ps) { const ip = await api('infoUndangan', { t: ps.token, kodeSesi: su.kode }); cek(ip.sasaran === info.sasaran, 'psikolog juga dapat membuka undangan'); }
+    else cek(false, 'akun psikolog uji tidak dapat dibuat');
+    await api('simpanSesi', { t: T, sesi: Object.assign({}, { kode: su.kode, nama: 'Undangan Tingkat 1', tujuan: 'x', baterai: ['DEMO-LEAD'], token: 'UND001', tingkat: ['1'], aktif: false }) });
+    await harusGagal(api('kirimUndangan', m), /ditutup/, 'sesi tertutup ditolak');
+  }
+
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');
   process.exit(gagal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

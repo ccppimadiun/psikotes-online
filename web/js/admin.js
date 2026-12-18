@@ -90,10 +90,79 @@
           el('button', { class: 'tombol kecil garis', onclick: () => { A.pilihSesi = s.kode; ganti('hasil'); } }, 'Hasil'),
           isAdmin() ? el('button', { class: 'tombol kecil garis', onclick: () => formSesi(s) }, 'Ubah') : null,
           isAdmin() ? el('button', { class: 'tombol kecil garis', onclick: () => ubahAktif(s) }, s.aktif ? 'Tutup sesi' : 'Buka sesi') : null,
+          el('button', { class: 'tombol kecil garis', onclick: () => kirimUndangan(s) }, 'Kirim undangan'),
         ]),
       ]));
     });
     v.appendChild(kisi);
+  }
+
+  // Undangan email ke seluruh taruna sasaran sesi (email dari Database Taruna).
+  async function kirimUndangan(s) {
+    let info;
+    try { info = await api('infoUndangan', { kodeSesi: s.kode, url: new URL('index.html', location.href).href, instansi: KONFIG.INSTANSI }, 'Memeriksa email taruna…'); } catch (e) { return gagal(e); }
+    const f = el('div', { class: 'form' });
+    const angka = (label, n, kelas) => el('div', { class: 'baris antara' }, [el('span', {}, label), el('b', { class: kelas || '' }, String(n))]);
+    f.appendChild(el('div', { class: 'kartu kecil' }, [
+      angka('Taruna sasaran sesi', info.sasaran),
+      angka('Memiliki email di Database Taruna', info.adaEmail),
+      angka('Tanpa email', info.tanpaEmail.length, info.tanpaEmail.length ? 'merah' : ''),
+      angka('Sudah pernah diundang untuk sesi ini', info.sudahDiundang),
+      angka('Sudah masuk ke sesi ini', info.sudahMasuk),
+      angka('Sisa kuota email hari ini', info.kuota < 0 ? 'izin email belum diberikan' : info.kuota + ' penerima', info.kuota < 0 ? 'merah' : ''),
+    ]));
+    if (!s.aktif) f.appendChild(el('p', { class: 'merah kecil' }, 'Sesi ini sedang ditutup. Buka sesi terlebih dahulu agar undangan dapat dikirim.'));
+    if (info.sasaran && !info.adaEmail) f.appendChild(el('p', { class: 'merah kecil' }, 'Tidak ada email yang terbaca. Pastikan lembar Database Taruna memiliki kolom berjudul "Email" yang terisi, lalu klik "Muat ulang dari Sheet" di Bank soal atau tunggu 10 menit.'));
+    if (info.tanpaEmail.length) {
+      const d = el('details', {}, [el('summary', { class: 'kecil' }, 'Lihat ' + info.tanpaEmail.length + ' taruna tanpa email (tidak akan dikirimi)')]);
+      d.appendChild(el('div', { class: 'kecil', style: 'max-height:160px;overflow:auto' }, info.tanpaEmail.map(t => el('div', {}, t.nit + ' · ' + t.nama + (t.kelas ? ' · ' + t.kelas : '')))));
+      f.appendChild(d);
+    }
+    const ulang = el('input', { type: 'checkbox' });
+    const lewati = el('input', { type: 'checkbox', checked: 'checked' });
+    const token = el('input', { type: 'checkbox' });
+    const lokasi = el('input', { type: 'text', value: info.sesi.lokasi || '', maxlength: '200', placeholder: 'Contoh: Laboratorium Komputer Gedung B Lantai 2' });
+    f.appendChild(el('label', { class: 'isian' }, [el('span', {}, 'Lokasi tes (wajib)'), lokasi]));
+    if (!s.mulai) f.appendChild(el('p', { class: 'redup kecil' }, 'Jadwal mulai sesi belum diisi, sehingga email tidak memuat jam hadir. Isi jadwal lewat tombol Ubah bila diperlukan.'));
+    f.appendChild(el('label', { class: 'centang' }, [lewati, ' Lewati taruna yang sudah masuk ke sesi']));
+    f.appendChild(el('label', { class: 'centang' }, [ulang, ' Kirim ulang juga kepada taruna yang sudah pernah diundang']));
+    f.appendChild(el('label', { class: 'centang' }, [token, ' Cantumkan token sesi di email (bila tidak dicentang, token dibacakan pengawas saat tes)']));
+    const contoh = el('details', {}, [el('summary', { class: 'kecil' }, 'Contoh isi email: ' + info.contoh.subjek)]);
+    const bingkai = el('iframe', { sandbox: '', style: 'width:100%;height:320px;border:1px solid #ddd;border-radius:6px;background:#fff' });
+    bingkai.srcdoc = info.contoh.html;
+    lokasi.addEventListener('change', async () => {
+      try { const x = await api('infoUndangan', { kodeSesi: s.kode, lokasi: lokasi.value.trim(), url: new URL('index.html', location.href).href }, false); bingkai.srcdoc = x.contoh.html; } catch (e) { /* contoh tetap */ }
+    });
+    contoh.appendChild(bingkai);
+    f.appendChild(contoh);
+    f.appendChild(el('p', { class: 'redup kecil' }, 'Dikirim dari ' + (info.pengirim || 'akun pemilik Apps Script') + '. Setiap pengiriman dicatat di lembar "Undangan" pada Google Sheet.'));
+    const ok = await Dialog.tampil({ judul: 'Kirim undangan: ' + s.nama, isi: f, kelas: 'lebar',
+      tombol: [{ teks: 'Batal', nilai: false }, { teks: 'Kirim undangan', kelas: 'utama', nilai: true }] });
+    if (!ok) return;
+    if (!lokasi.value.trim()) { await Dialog.pesan('Lokasi tes belum diisi', '<p>Tuliskan lokasi tes agar tercantum di email undangan.</p>'); return kirimUndangan(s); }
+    if (token.checked && !(await Dialog.tanya('Cantumkan token?', '<p>Taruna dapat masuk sebelum tiba di ruang tes bila token tercantum di email. Lanjutkan?</p>', 'Ya, cantumkan'))) return;
+    const muatan = {
+      kodeSesi: s.kode, url: new URL('index.html', location.href).href, instansi: KONFIG.INSTANSI,
+      lokasi: lokasi.value.trim(), sertakanToken: token.checked, ulang: ulang.checked, hanyaBelumMasuk: lewati.checked, mulaiKirim: Date.now(),
+    };
+    let terkirim = 0, tertunda = 0, habis = false, galat = null;
+    const daftarGagal = [];
+    try {
+      for (let putaran = 0; putaran < 100; putaran++) {
+        const r = await api('kirimUndangan', muatan, 'Mengirim undangan… ' + terkirim + ' terkirim');
+        terkirim += r.terkirim; daftarGagal.push.apply(daftarGagal, r.gagal);
+        if (r.habisKuota) { habis = true; tertunda = r.tertunda; break; }
+        if (!r.sisa || (!r.terkirim && !r.gagal.length)) break;
+      }
+    } catch (e) { galat = e; }
+    const isi = el('div', {}, [el('p', {}, terkirim + ' undangan terkirim.')]);
+    if (habis) isi.appendChild(el('p', { class: 'merah' }, 'Kuota email harian Google habis. ' + tertunda + ' taruna belum dikirimi. Klik "Kirim undangan" lagi besok; taruna yang sudah diundang tidak akan dikirimi dua kali.'));
+    if (daftarGagal.length) {
+      isi.appendChild(el('p', { class: 'merah' }, daftarGagal.length + ' email gagal dikirim (periksa alamatnya di Database Taruna):'));
+      isi.appendChild(el('div', { class: 'kecil', style: 'max-height:160px;overflow:auto' }, daftarGagal.map(g => el('div', {}, g.nit + ' · ' + g.nama + ' · ' + g.email + ' · ' + g.alasan))));
+    }
+    if (galat) isi.appendChild(el('p', { class: 'merah' }, 'Pengiriman berhenti: ' + galat.message));
+    Dialog.tampil({ judul: 'Hasil pengiriman undangan', isi: isi });
   }
 
   const NAMA_AWAS = { standar: 'Layar penuh + deteksi pindah tab', layar: 'Wajib berbagi layar', seb: 'Wajib Safe Exam Browser' };

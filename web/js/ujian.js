@@ -269,8 +269,9 @@
       S.kotor = true;
       simpanLokal();
       perbaruiKisi();
-      // Pilihan tunggal: pindah otomatis ke soal berikutnya agar cepat (kecuali soal terakhir).
-      if ((S.data.jenis === 'PASANGAN' || S.data.jenis === 'LIKERT') && S.idx < soal.length - 1) setTimeout(() => { if (soal[S.idx] === q) tampilNo(S.idx + 1); }, 220);
+      // Tes inventori (kepribadian, sikap kerja, kepemimpinan): begitu soal terjawab lengkap, langsung pindah ke
+      // soal berikutnya (kecuali soal terakhir). MOSTLEAST pindah setelah "paling" dan "paling tidak" dipilih.
+      if (pindahOtomatis_() && Soal.terjawab(S.data.jenis, S.jawaban[q.no]) && S.idx < soal.length - 1) setTimeout(() => { if (soal[S.idx] === q) tampilNo(S.idx + 1); }, 220);
     }, { enter: () => tampilNo(S.idx + 1) });
     $('#s-sebelum').disabled = S.idx === 0;
     $('#s-berikut').textContent = S.idx === soal.length - 1 ? 'Selesai subtes' : 'Berikutnya ›';
@@ -278,6 +279,13 @@
     simpanLokal();
     perbaruiKisi();
     $('.panel-soal').scrollIntoView({ block: 'nearest' });
+  }
+
+  function pindahOtomatis_() {
+    const j = S.data.jenis;
+    if (j === 'PASANGAN' || j === 'LIKERT' || j === 'MOSTLEAST') return true;
+    // PG inventori (mis. MMPI, 16PF, CBI): bukan tes inteligensi dan hanya satu pilihan per soal.
+    return j === 'PG' && S.data.kategori && S.data.kategori !== 'Inteligensi' && Number((S.data.atur || {}).pilih || 1) <= 1;
   }
 
   function perbaruiKisi() {
@@ -462,13 +470,19 @@
     }
   }
 
-  function papanTik(wadah, ketik) {
+  // hapus: dipanggil tombol ⌫ (dan Backspace/Delete di keyboard) untuk menghapus isian terakhir.
+  function papanTik(wadah, ketik, hapus) {
     wadah.innerHTML = '';
     [7, 8, 9, 4, 5, 6, 1, 2, 3, 0].forEach(n => {
       const b = el('button', { type: 'button', class: n === 0 ? 'nol' : '' }, String(n));
       b.addEventListener('pointerdown', e => { e.preventDefault(); ketik(String(n)); });
       wadah.appendChild(b);
     });
+    if (hapus) {
+      const h = el('button', { type: 'button', class: 'hapus', 'aria-label': 'Hapus isian terakhir' }, '⌫');
+      h.addEventListener('pointerdown', e => { e.preventDefault(); hapus(); });
+      wadah.appendChild(h);
+    }
   }
 
   function latihanKraepelin(wadah, pauli) {
@@ -506,8 +520,17 @@
         : ok ? (pauli ? 'Tepat. Lanjutkan ke bawah.' : 'Tepat. Lanjutkan ke atas.') : 'Kurang tepat. Ingat: ketik angka satuannya saja.';
       gambar();
     };
-    papanTik(papan, ketik);
+    const hapus = () => {
+      if (!a.length) return;
+      a = a.slice(0, -1);
+      while (garis.length && garis[garis.length - 1] > a.length) garis.pop();
+      umpan.className = 'umpan';
+      umpan.textContent = 'Isian terakhir dihapus. Ketik ulang angka yang benar.';
+      gambar();
+    };
+    papanTik(papan, ketik, hapus);
     K.latihan = ketik;
+    K.latihanHapus = hapus;
     gambar();
   }
 
@@ -521,10 +544,10 @@
     $('#k-bilah').parentNode.classList.remove('tersembunyi');
     $('#k-pindah').textContent = 'PINDAH!';
     K.t0 = Date.now() - (d.durasi * 1000 - d.sisaMs);
-    K.latihan = null;
+    K.latihan = null; K.latihanHapus = null;
     layar('layar-kraep');
     $('#k-nama').textContent = d.nama;
-    papanTik($('#k-papan'), ketikKraepelin);
+    papanTik($('#k-papan'), ketikKraepelin, hapusKraepelin);
     clearInterval(K.tik);
     K.tik = setInterval(tikKraepelin, 100);
     tikKraepelin();
@@ -556,7 +579,7 @@
   function gambarKraepelin() {
     const d = K.lajur[K.j], a = String(S.jawaban[K.j] || '');
     $('#k-lajur').textContent = (K.j + 1) + ' / ' + K.n;
-    $('#k-info').textContent = 'Lajur ' + (K.j + 1) + ' dari ' + K.n + ' · ' + K.detik + ' detik per lajur';
+    $('#k-info').textContent = 'Lajur ' + (K.j + 1) + ' dari ' + K.n + ' · ' + K.detik + ' detik per lajur · hapus: BACKSPACE';
     $('#k-pesan').textContent = K.kunci ? 'Bersiap — lajur baru dimulai sebentar lagi.' : a.length >= d.length - 1 ? 'Lajur ini sudah penuh. Tunggu perintah PINDAH.' : 'Jumlahkan dua angka yang ditebalkan, ketik angka satuannya.';
     gambarLajur($('#k-kolom'), d, a);
   }
@@ -566,6 +589,18 @@
     const d = K.lajur[K.j], a = String(S.jawaban[K.j] || '');
     if (a.length >= d.length - 1) return;
     S.jawaban[K.j] = a + x;
+    S.kotor = true;
+    simpanLokal();
+    gambarKraepelin();
+  }
+
+  // Backspace/Delete: hapus isian terakhir pada lajur yang sedang dikerjakan saja (lajur yang sudah lewat
+  // setelah PINDAH tidak dapat diubah, sama seperti di kertas).
+  function hapusKraepelin() {
+    if (!S.aktif || K.j < 0 || K.kunci) return;
+    const a = String(S.jawaban[K.j] || '');
+    if (!a.length) return;
+    S.jawaban[K.j] = a.slice(0, -1);
     S.kotor = true;
     simpanLokal();
     gambarKraepelin();
@@ -608,7 +643,7 @@
     S.jawaban.ga = Array.isArray(S.jawaban.ga) ? S.jawaban.ga : [];
     S.jawaban.gm = Array.isArray(S.jawaban.gm) ? S.jawaban.gm : [];
     P.aktif = true;
-    K.latihan = null;
+    K.latihan = null; K.latihanHapus = null;
     layar('layar-kraep');
     $('#k-nama').textContent = d.nama;
     $('#k-label').textContent = 'Kolom';
@@ -617,7 +652,7 @@
     $('#k-bilah').parentNode.classList.add('tersembunyi');
     P.jeda = Math.max(0, Number(d.jeda) || 0) * 1000;
     $('#k-pindah').textContent = 'GARIS!';
-    papanTik($('#k-papan'), ketikPauli);
+    papanTik($('#k-papan'), ketikPauli, hapusPauli);
     clearInterval(P.tik);
     P.tik = setInterval(tikPauli, 200);
     tikPauli();
@@ -640,10 +675,21 @@
     $('#k-pindah').classList.toggle('tampil', !!menunggu || Date.now() - (P.tunggu || 0) < P.jeda);
     $('#k-garis').classList.toggle('menunggu', !!menunggu);
   }
-  // Setelah perintah GARIS, angka terkunci sampai taruna menekan GARIS dan jeda minimal berlalu.
-  function terkunciPauli() {
-    const i = S.jawaban.ga.length - 1;
-    return i >= 0 && (S.jawaban.gm[i] === null || Date.now() - (P.tunggu || 0) < P.jeda);
+  // Saat perintah GARIS, taruna tetap dapat melanjutkan penjumlahan (waktu terus berjalan); perintah tetap tampil
+  // sampai GARIS ditekan. Garis yang tidak ditekan sampai perintah berikutnya tercatat sebagai garis terlewat.
+  // Batas hapus: isian di atas garis terakhir yang sudah dibuat tidak dapat dihapus (garis sudah tertulis).
+  function hapusPauli() {
+    if (!S.aktif || !P.aktif) return;
+    const n = totalPauli();
+    const batas = S.jawaban.gm.reduce((m, x) => (x !== null && x > m ? x : m), 0);
+    if (n <= batas) { if (n) toast('Isian di atas garis tidak dapat dihapus.', 'info'); return; }
+    for (let j = P.lajur.length - 1; j >= 0; j--) {
+      const a = String(S.jawaban[j] || '');
+      if (a.length) { S.jawaban[j] = a.slice(0, -1); break; }
+    }
+    S.kotor = true;
+    simpanLokal();
+    gambarPauli();
   }
   function garisPauli() {
     if (!P.aktif || !S.aktif) return;
@@ -652,8 +698,6 @@
     gm[i] = totalPauli();
     S.kotor = true; simpanLokal();
     gambarPauli();
-    // Kunci dibuka otomatis setelah jeda minimal berlalu.
-    setTimeout(gambarPauli, Math.max(0, P.jeda - (Date.now() - (P.tunggu || 0))) + 50);
   }
   function gambarPauli() {
     const j = kolomPauli(), d = P.lajur[j], a = String(S.jawaban[j] || '');
@@ -663,14 +707,13 @@
     const ke = S.jawaban.ga.length;
     const menunggu = ke && S.jawaban.gm[ke - 1] === null;
     $('#k-lajur').textContent = String(j + 1);
-    $('#k-info').textContent = 'Kolom ' + (j + 1) + ' · tanda garis: ENTER / SPASI';
-    $('#k-pesan').textContent = menunggu ? 'Perintah GARIS! Tekan ENTER atau SPASI (atau tombol GARIS), lalu lanjutkan.'
+    $('#k-info').textContent = 'Kolom ' + (j + 1) + ' · garis: ENTER / SPASI · hapus: BACKSPACE';
+    $('#k-pesan').textContent = menunggu ? 'Perintah GARIS! Tekan ENTER atau SPASI (atau tombol GARIS), lalu lanjutkan menjumlahkan.'
       : 'Jumlahkan dua angka yang ditebalkan dari atas ke bawah, ketik angka satuannya. Saat perintah GARIS: tekan ENTER/SPASI.';
     gambarKolomPauli($('#k-kolom'), d, a, null, garis);
   }
   function ketikPauli(x) {
     if (!S.aktif || !P.aktif) return;
-    if (terkunciPauli()) { gambarPauli(); return; }
     const j = kolomPauli(), d = P.lajur[j], a = String(S.jawaban[j] || '');
     if (a.length >= d.length - 1) return;
     S.jawaban[j] = a + x;
@@ -681,6 +724,11 @@
 
   document.addEventListener('keydown', e => {
     if (P.aktif && !$('#layar-kraep').classList.contains('tersembunyi') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return garisPauli(); }
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      if (!$('#layar-kraep').classList.contains('tersembunyi')) { e.preventDefault(); return P.aktif ? hapusPauli() : hapusKraepelin(); }
+      if (K.latihanHapus && !$('#layar-instruksi').classList.contains('tersembunyi')) { e.preventDefault(); K.latihanHapus(); }
+      return;
+    }
     if (!/^[0-9]$/.test(e.key)) return;
     if (P.aktif && !$('#layar-kraep').classList.contains('tersembunyi')) { e.preventDefault(); ketikPauli(e.key); }
     else if (!$('#layar-kraep').classList.contains('tersembunyi')) { e.preventDefault(); ketikKraepelin(e.key); }

@@ -18,6 +18,7 @@ const HARI_TOKEN_ADMIN = 7;       // masa berlaku login psikolog
 const TENGGANG_MS = 45 * 1000;    // toleransi jaringan setelah waktu subtes habis
 const BATAS_TANPA_WAKTU_MS = 3 * 3600 * 1000; // subtes tanpa batas waktu tetap ditutup setelah 3 jam
 const LEMBAR_DATABASE = 'Database Taruna';
+const KUNCI_DB = 'DB2'; // kunci cache Database Taruna (naikkan bila isi barisnya berubah)
 const KATEGORI_TES = ['Inteligensi', 'Sikap Kerja', 'Kepribadian', 'Kepemimpinan'];
 const JENIS_SUBTES = ['PG', 'ISIAN', 'PASANGAN', 'LIKERT', 'MOSTLEAST', 'KRAEPELIN', 'PAULI'];
 const JENIS_ANGKA = ['KRAEPELIN', 'PAULI']; // deret angka dibuat otomatis, tanpa soal
@@ -47,7 +48,7 @@ const LEMBAR = {
   // Keterangan: teks tafsiran untuk rentang skor itu (mis. tafsiran skala MMPI), tampil di profil dan saran psikogram.
   Norma: ['KodeTes', 'Skala', 'Kelompok', 'Min', 'Max', 'Nilai', 'Kategori', 'Keterangan'],
   Sesi: ['KodeSesi', 'Nama', 'Token', 'Baterai', 'Mulai', 'Selesai', 'Tingkat', 'Prodi', 'Aktif', 'Dibuat', 'DibuatOleh',
-    'Jenis', 'DaftarNIT', 'Pengawasan', 'DetikCuplikan'],
+    'Jenis', 'DaftarNIT', 'Pengawasan', 'DetikCuplikan', 'Lokasi'],
   Peserta: ['Id', 'KodeSesi', 'NIT', 'Nama', 'Prodi', 'Tingkat', 'Kelas', 'JK', 'Masuk', 'Status', 'Progres',
     'Pelanggaran', 'Terakhir', 'Perangkat', 'Log', 'Usia', 'Angkatan'],
   Jawaban: ['Id', 'KodeSesi', 'NIT', 'KodeSubtes', 'Mulai', 'Selesai', 'Jawaban', 'Skor', 'DurasiDetik', 'Pelanggaran'],
@@ -86,7 +87,7 @@ const API_ = {
   layarSesi: layarSesi, layarPeserta: layarPeserta,
   riwayatTaruna: riwayatTaruna, simpanPsikogram: simpanPsikogram, imporPsikogram: imporPsikogram,
   rekapPsikogram: rekapPsikogram, cariTarunaAdmin: cariTarunaAdmin, imporBank: imporBank, diagnosa: diagnosa,
-  unggahGambar: unggahGambar,
+  unggahGambar: unggahGambar, infoUndangan: infoUndangan, kirimUndangan: kirimUndangan,
 };
 
 function json_(o) {
@@ -204,7 +205,7 @@ function mulaiSubtes(d) {
   catatAktif_(k, sub.kode);
   const seed = seed_(k.sesi.kode + '|' + k.o.n + '|' + sub.kode);
   const out = {
-    kode: sub.kode, jenis: sub.jenis, atur: sub.atur, nama: sub.nama, namaTes: sub.namaTes,
+    kode: sub.kode, jenis: sub.jenis, atur: sub.atur, nama: sub.nama, namaTes: sub.namaTes, kategori: sub.kategori,
     sisaMs: prog.batas - now, durasi: durasiSubtes_(sub), tanpaWaktu: !!prog.tanpaWaktu,
     wajibLengkap: wajibLengkap_(sub),
     materiMs: Math.max(0, (prog.materiSampai || 0) - now), materi: now < (prog.materiSampai || 0) ? sub.materi : '',
@@ -881,9 +882,7 @@ function pantau(d) {
   if (sesi.tingkat.length || sesi.prodi.length || sesi.daftarNit.length) {
     const sudah = {};
     ps.forEach(p => { sudah[samaNit_(p.NIT)] = 1; });
-    const sasaran = t => sesi.daftarNit.length ? sesi.daftarNit.indexOf(samaNit_(t.nit)) >= 0
-      : (!sesi.tingkat.length || sesi.tingkat.indexOf(String(t.tingkat)) >= 0) && (!sesi.prodi.length || sesi.prodi.indexOf(t.prodi) >= 0);
-    belum = (dbTaruna_() || []).filter(t => sasaran(t) && !sudah[samaNit_(t.nit)])
+    belum = sasaranSesi_(sesi).filter(t => !sudah[samaNit_(t.nit)])
       .map(t => ({ nit: t.nit, nama: t.nama, prodi: t.prodi, kelas: t.kelas }))
       .sort((x, y) => x.nama.localeCompare(y.nama, 'id'));
   }
@@ -1046,7 +1045,7 @@ function bersihkanCache(d) {
   adminSaja_(d);
   setProp_('VERSI_BANK', String(Date.now()));
   bersihkanSesiCache_();
-  cache_().remove('DB');
+  cache_().remove(KUNCI_DB);
   return true;
 }
 
@@ -1094,6 +1093,7 @@ function semuaSesi_() {
     daftarNit: String(r.DaftarNIT || '').split(/[\s,;]+/).map(samaNit_).filter(Boolean),
     pengawasan: PENGAWASAN.indexOf(String(r.Pengawasan || '').toLowerCase()) >= 0 ? String(r.Pengawasan).toLowerCase() : 'standar',
     detikCuplikan: Math.max(5, Number(r.DetikCuplikan) || 15),
+    lokasi: String(r.Lokasi || ''),
   }));
   cache_().put('SESI', JSON.stringify(out), 120);
   return out;
@@ -1354,7 +1354,7 @@ function norma_() {
 // Membaca lembar "Database Taruna" (dari spreadsheet reservasi konseling bila DB_SHEET_ID diisi).
 // Kolom dikenali dari namanya seperti di aplikasi reservasi: NIT, Nama, Angkatan, Tingkat, Prodi, Kelas, Status, JK.
 function dbTaruna_() {
-  const c = cacheAmbil_('DB');
+  const c = cacheAmbil_(KUNCI_DB);
   if (c) return c;
   const v = nilaiDbTaruna_();
   if (!v || v.length < 2) return null;
@@ -1371,10 +1371,11 @@ function dbTaruna_() {
         nit: g('nit'), nama: g('nama'), prodi: g('prodi') || '-', kelas: g('kelas'), jk: normJk_(g('jk')),
         tingkat: tingkatDari_(tahun ? String(tahun) : g('angkatan'), g('tingkat')),
         angkatan: g('angkatan') || (tahun ? labelAngkatan_(tahun) : ''), usia: usiaDari_(g('ttl')),
+        email: emailSah_(g('email')),
       });
     }
     jejak_('db: ' + rows.length + ' taruna aktif dari ' + (v.length - i - 1) + ' baris');
-    try { cacheSimpan_('DB', rows, 600); } catch (e) { jejak_('db: cache gagal ' + e.message); }
+    try { cacheSimpan_(KUNCI_DB, rows, 600); } catch (e) { jejak_('db: cache gagal ' + e.message); }
     return rows;
   }
   jejak_('db: judul kolom NIT/Nama tidak ditemukan di 10 baris teratas');
@@ -1472,6 +1473,25 @@ function usiaDari_(ttl) {
   return u > 10 && u < 80 ? u : '';
 }
 
+// Taruna sasaran sesi: daftar NIT bila diisi, selain itu saringan tingkat/prodi (kosong = semua taruna aktif).
+function sasaranSesi_(sesi) {
+  const cocok = t => sesi.daftarNit.length ? sesi.daftarNit.indexOf(samaNit_(t.nit)) >= 0
+    : (!sesi.tingkat.length || sesi.tingkat.indexOf(String(t.tingkat)) >= 0) && (!sesi.prodi.length || sesi.prodi.indexOf(t.prodi) >= 0);
+  return (dbTaruna_() || []).filter(cocok);
+}
+
+// Kolom email taruna: utamakan email taruna/kampus, abaikan email orang tua atau wali.
+function cariEmail_(h) {
+  const kandidat = h.map((x, i) => ({ x: x, i: i })).filter(o => /e?mail|surel/.test(o.x) && !/ortu|orangtua|wali|ayah|ibu|keluarga|pembimbing|dosen/.test(o.x));
+  if (!kandidat.length) return -1;
+  const utama = kandidat.find(o => /^(email|e?mail|alamatemail|alamatsurel|surel|emailtaruna|emailkampus|emailinstitusi|emailaktif)$/.test(o.x));
+  return (utama || kandidat[0]).i;
+}
+function emailSah_(s) {
+  const t = String(s || '').trim().split(/[\s,;/]+/)[0].toLowerCase();
+  return /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(t) ? t : '';
+}
+
 function cariTaruna_(nit) {
   const db = dbTaruna_() || [];
   return db.find(r => samaNit_(r.nit) === nit) || null;
@@ -1509,6 +1529,7 @@ function petaKolom_(header) {
     prodi: cari(/^(prodi|programstudi|jurusan|namaprodi)$/, /prodi|programstudi|jurusan/),
     kelas: cari(/^kelas$/, /kelas/),
     jk: cari(/^(jk|lp|jeniskelamin|kelamin|gender|sex)$/, /jeniskelamin|kelamin|gender/),
+    email: cariEmail_(h),
     ttl: cari(/^(ttl|tempattanggallahir|tempatdantanggallahir|tempattgllahir|tanggallahir|tgllahir)$/, /tanggallahir|tgllahir/),
   };
 }
@@ -1521,7 +1542,7 @@ function normJk_(s) {
 }
 
 function cekDatabaseTaruna() {
-  cache_().remove('DB');
+  cache_().remove(KUNCI_DB);
   const db = dbTaruna_();
   if (!db) { console.warn('Database Taruna tidak terbaca. Periksa DB_SHEET_ID dan nama lembar (butuh kolom NIT dan Nama).'); return; }
   console.log('Taruna aktif terbaca: ' + db.length);

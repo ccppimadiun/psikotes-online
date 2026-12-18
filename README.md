@@ -49,6 +49,7 @@ Setelah `setup()` dijalankan, Google Sheet langsung berisi:
 |---|---|
 | `apps-script/Code.gs` | API, penilaian, sesi, pemantauan, hasil |
 | `apps-script/Setup.gs` | `setup()`: membuat lembar, contoh tes, 16 aspek psikogram, dan akun awal |
+| `apps-script/Undangan.gs`, `LogoEmail.gs` | Undangan email ke taruna sasaran sesi (tombol **Kirim undangan** di kartu sesi) |
 | `apps-script/Psikogram.gs` | Psikogram & riwayat taruna, impor laporan seleksi, layar pengawasan, impor bank soal |
 | `apps-script/appsscript.json` | Manifes (zona waktu WIB, Aplikasi Web) |
 | `web/index.html`, `web/js/ujian.js`, `web/js/soal.js` | Ruang ujian taruna |
@@ -62,6 +63,20 @@ Setelah `setup()` dijalankan, Google Sheet langsung berisi:
 | `alat/sinkron.sh` | Sinkronisasi otomatis ke GitHub dan Apps Script setelah Claude Code selesai |
 
 ---
+
+## Undangan email
+
+Admin dan psikolog dapat mengirim undangan ke seluruh taruna sasaran sesi lewat tombol **Kirim undangan** di kartu sesi.
+Lokasi tes wajib diisi saat mengirim (tersimpan di sesi), dan taruna diminta hadir 15 menit sebelum jadwal mulai.
+Kop email memuat logo PPI Madiun, BPSDM Perhubungan, dan Kementerian Perhubungan (`apps-script/LogoEmail.gs`).
+Alamat email dibaca dari kolom berjudul *Email* (atau *Alamat Email*, *Email Taruna*) di lembar Database Taruna;
+kolom email orang tua atau wali diabaikan. Email dikirim gratis dari akun pemilik Apps Script dengan kuota harian
+Google (sekitar 100 penerima/hari untuk Gmail biasa dan 1.500 penerima/hari untuk Google Workspace). Setiap pengiriman
+dicatat di lembar **Undangan**, sehingga taruna yang sudah diundang tidak dikirimi dua kali kecuali dipilih *kirim ulang*.
+Bila kuota habis, klik tombol yang sama keesokan harinya untuk melanjutkan.
+
+Setelah pembaruan ini dipasang, jalankan fungsi `izinkanEmail` **sekali** dari editor Apps Script agar skrip
+diizinkan mengirim email.
 
 ## A. Memasang backend (Google Apps Script)
 
@@ -187,7 +202,7 @@ Halaman *Bank soal* menandai bagian yang belum lengkap, misalnya soal tanpa kunc
 | Pengaturan | Contoh |
 |---|---|
 | Kraepelin | `lajur=45;baris=60;detik=15;jeda=1.5` (jeda = detik ketikan diabaikan setelah PINDAH, 0 = tanpa jeda) |
-| Pauli | DurasiDetik `3600` dan `baris=51;kolom=150;interval=180;koreksi=13-20;jeda=1.5`: 50 penjumlahan per kolom, GARIS tiap 3 menit (20 kali), kesalahan dikoreksi pada kolom 13–20, ketikan dikunci sampai taruna menekan GARIS (min. 1,5 detik). Waktu tidak ditampilkan kepada taruna |
+| Pauli | DurasiDetik `3600` dan `baris=51;kolom=150;interval=180;koreksi=13-20;jeda=1.5`: 50 penjumlahan per kolom, GARIS tiap 3 menit (20 kali), kesalahan dikoreksi pada kolom 13–20, saat perintah GARIS taruna tetap dapat melanjutkan penjumlahan (waktu terus berjalan), dan garis yang tidak ditekan sampai perintah berikutnya tercatat sebagai garis terlewat. Backspace/Delete atau tombol ⌫ menghapus isian terakhir di bawah garis terakhir. Waktu tidak ditampilkan kepada taruna |
 | PASANGAN: butir pengulangan | `konsistensi=1:151,7:157` (skala `KONS` = jumlah jawaban yang sama) |
 | Konstanta koreksi skala | `tambah=Ds:1,Mi:2,E:-4` |
 | Skala gabungan | `gabung=TO:Au+Co+Ba+E,RO:Mi+Co+Dv+E` |

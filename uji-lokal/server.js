@@ -130,6 +130,12 @@ const g = {
     getProperty: k => (DATA.props[k] === undefined ? null : DATA.props[k]),
     setProperty: (k, v) => { DATA.props[k] = String(v); simpanData(); },
   }) },
+  MailApp: {
+    getRemainingDailyQuota: () => (DATA.props.UJI_KUOTA_EMAIL !== undefined ? Number(DATA.props.UJI_KUOTA_EMAIL) : 100) - g.__surel.length,
+    sendEmail: o => { if (/gagal/.test(o.to)) throw new Error('Invalid email: ' + o.to); g.__surel.push(o); },
+  },
+  __surel: [],
+  Session: { getEffectiveUser: () => ({ getEmail: () => 'pengirim@contoh.ac.id' }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => true, releaseLock: () => {} }) },
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ isi: s, setMimeType() { return this; } }) },
   Utilities: {
@@ -165,8 +171,9 @@ if (!DATA.buku.UTAMA.getSheetByName('Tes')) {
   const db = DATA.buku.UTAMA.insertSheet('Database Taruna');
   const prodi = ['D3 Teknologi Mekanika Perkeretaapian', 'D3 Teknologi Listrik Perkeretaapian', 'D4 Teknologi Rekayasa Perkeretaapian'];
   const nama = ['Adi Pratama', 'Bunga Lestari', 'Citra Ayu', 'Dimas Saputra', 'Eka Wulandari', 'Fajar Nugroho', 'Gita Permata', 'Hendra Wijaya', 'Indah Sari', 'Joko Susilo', 'Kartika Dewi', 'Lukman Hakim'];
-  const baris = [['NIT', 'Nama', 'Angkatan', 'Program Studi', 'Kelas', 'Status', 'JK', 'Tempat dan Tanggal Lahir']];
-  nama.forEach((n, i) => baris.push(['24' + String(1001 + i), n, i < 6 ? '2026' : '2025', prodi[i % 3], 'Kelas ' + 'ABC'[i % 3], 'Aktif', i % 2 ? 'P' : 'L', 'MADIUN ' + (10 + i) + ' JANUARI ' + (i < 6 ? 2007 : 2006)]));
+  const baris = [['NIT', 'Nama', 'Angkatan', 'Program Studi', 'Kelas', 'Status', 'JK', 'Tempat dan Tanggal Lahir', 'Email', 'Email Orang Tua']];
+  nama.forEach((n, i) => baris.push(['24' + String(1001 + i), n, i < 6 ? '2026' : '2025', prodi[i % 3], 'Kelas ' + 'ABC'[i % 3], 'Aktif', i % 2 ? 'P' : 'L', 'MADIUN ' + (10 + i) + ' JANUARI ' + (i < 6 ? 2007 : 2006),
+    i === 11 ? '' : n.toLowerCase().replace(/ /g, '.') + '@taruna.contoh.ac.id', 'ortu' + i + '@contoh.com']));
   db.getRange(1, 1, baris.length, baris[0].length).setValues(baris);
   DATA.props.GAMBAR_URL_DASAR = 'http://localhost:' + PORT + '/gambar-soal/';
   console.log('Data contoh dibuat. Akun psikolog: ADMIN / 123456. Taruna contoh: NIT 241001–241012.');
