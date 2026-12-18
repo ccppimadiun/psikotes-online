@@ -345,6 +345,16 @@ const REK = ['Sangat Disarankan', 'Disarankan', 'Dipertimbangkan', 'Kurang Disar
     const ps = await api('adminMasuk', { kode: 'PSI01', pin: '654321' }).catch(() => null);
     if (ps) await harusGagal(api('gantiTeksSoal', { t: ps.token, daftar: [x] }), /hanya untuk Admin/, 'psikolog tidak dapat mengubah teks soal');
     await api('gantiTeksSoal', { t: T, daftar: [{ subtes: 'BIG5-1', no: 1, kolom: 'Teks', cari: 'keceriaanQ', ganti: 'keceriaan' }] });
+
+    const pb = await api('perbaruiPetunjuk', { t: T, subtes: 'BIG5-1', instruksi: 'Petunjuk baru uji.', contoh: [
+      { Teks: 'Contoh pertama uji.', Kunci: '' }, { Teks: 'Contoh kedua uji.', Kunci: '' }] });
+    cek(pb.contoh === 2, 'petunjuk & 2 contoh baru tersimpan');
+    const cc = await api('gantiTeksSoal', { t: T, coba: true, daftar: [
+      { subtes: 'BIG5-1', no: 'C2', contoh: true, kolom: 'Teks', cari: 'kedua uji', ganti: 'x' },
+      { subtes: 'BIG5-1', no: 'C1', contoh: true, kolom: 'Teks', cari: 'makanan yang manis', ganti: 'x' },
+      { subtes: 'BIG5-1', no: 1, kolom: 'Teks', cari: 'keceriaan', ganti: 'x' }] });
+    cek(cc.hasil.map(h => h.status).join() === 'diganti,teks tidak cocok,diganti', 'contoh lama diganti, soal utama tetap');
+    await harusGagal(api('perbaruiPetunjuk', { t: T, subtes: 'TIDAK-ADA', instruksi: 'x' }), /tidak ditemukan/, 'subtes tak dikenal ditolak');
   }
 
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');

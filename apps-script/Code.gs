@@ -87,7 +87,7 @@ const API_ = {
   layarSesi: layarSesi, layarPeserta: layarPeserta,
   riwayatTaruna: riwayatTaruna, simpanPsikogram: simpanPsikogram, imporPsikogram: imporPsikogram,
   rekapPsikogram: rekapPsikogram, cariTarunaAdmin: cariTarunaAdmin, imporBank: imporBank, diagnosa: diagnosa,
-  unggahGambar: unggahGambar, infoUndangan: infoUndangan, kirimUndangan: kirimUndangan, gantiTeksSoal: gantiTeksSoal,
+  unggahGambar: unggahGambar, infoUndangan: infoUndangan, kirimUndangan: kirimUndangan, gantiTeksSoal: gantiTeksSoal, perbaruiPetunjuk: perbaruiPetunjuk,
 };
 
 function json_(o) {
@@ -798,6 +798,30 @@ function gantiTeksSoal(d) {
       setProp_('VERSI_BANK', String(Date.now()));
     }
     return { sel: n, ditulis: !d.coba && n > 0, hasil: hasil };
+  });
+}
+
+// Perbarui petunjuk satu subtes dan (bila d.contoh berupa larik) ganti seluruh soal contohnya.
+// d = {subtes, instruksi, contoh: [{No, Teks, Gambar, A..H, Kunci}]}. Soal utama tidak disentuh.
+function perbaruiPetunjuk(d) {
+  adminSaja_(d);
+  const kode = String(d.subtes || '').trim(), teks = String(d.instruksi || '').trim();
+  if (!kode || !teks) throw new Error('Kode subtes dan teks petunjuk wajib diisi.');
+  if (!bank_().subtes.find(s => s.kode === kode)) throw new Error('Subtes ' + kode + ' tidak ditemukan.');
+  return kunci_(() => {
+    const ss = sh_('Subtes'), hs = header_(ss), vs = ss.getRange(2, 1, ss.getLastRow() - 1, hs.length).getValues();
+    const b = vs.findIndex(r => String(r[hs.indexOf('KodeSubtes')]).trim() === kode);
+    ss.getRange(b + 2, hs.indexOf('Instruksi') + 1).setValue(teks);
+    let contoh = null;
+    if (Array.isArray(d.contoh)) {
+      const so = sh_('Soal'), h = header_(so), iS = h.indexOf('KodeSubtes'), iC = h.indexOf('Contoh');
+      const v = so.getLastRow() > 1 ? so.getRange(2, 1, so.getLastRow() - 1, h.length).getValues() : [];
+      for (let i = v.length - 1; i >= 0; i--) if (String(v[i][iS]).trim() === kode && ya_(v[i][iC])) so.deleteRow(i + 2);
+      d.contoh.forEach((q, i) => tulisBaris_('Soal', Object.assign({}, q, { KodeSubtes: kode, No: q.No || 'C' + (i + 1), Contoh: 'Ya' })));
+      contoh = d.contoh.length;
+    }
+    setProp_('VERSI_BANK', String(Date.now()));
+    return { subtes: kode, contoh: contoh };
   });
 }
 
