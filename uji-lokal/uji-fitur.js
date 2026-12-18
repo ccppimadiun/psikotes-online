@@ -330,6 +330,23 @@ const REK = ['Sangat Disarankan', 'Disarankan', 'Dipertimbangkan', 'Kurang Disar
     await harusGagal(api('kirimUndangan', m), /ditutup/, 'sesi tertutup ditolak');
   }
 
+  console.log('10. Perbaikan teks soal (salah ketik)');
+  {
+    const x = { subtes: 'BIG5-1', no: 1, kolom: 'Teks', cari: 'keceriaan', ganti: 'keceriaanQ' };
+    const c1 = await api('gantiTeksSoal', { t: T, coba: true, daftar: [x] });
+    cek(c1.hasil[0].status === 'diganti' && !c1.ditulis, 'pratinjau tidak menulis');
+    const c2 = await api('gantiTeksSoal', { t: T, coba: true, daftar: [x] });
+    cek(c2.hasil[0].status === 'diganti', 'sesudah pratinjau teks masih asli');
+    const g = await api('gantiTeksSoal', { t: T, daftar: [x, { subtes: 'BIG5-1', no: 999, kolom: 'Teks', cari: 'a', ganti: 'b' },
+      { subtes: 'BIG5-1', no: 2, kolom: 'Teks', cari: 'tidak-ada-di-sel', ganti: 'b' }, { subtes: 'BIG5-1', no: 2, kolom: 'Kunci', cari: 'a', ganti: 'b' }] });
+    cek(g.ditulis && g.sel === 1 && g.hasil.map(h => h.status).join() === 'diganti,butir tidak ditemukan,teks tidak cocok,kolom/isi tidak sah', 'status per baris: ' + g.hasil.map(h => h.status).join(' / '));
+    const g2 = await api('gantiTeksSoal', { t: T, coba: true, daftar: [x] });
+    cek(g2.hasil[0].status === 'sudah benar', 'dijalankan ulang: "sudah benar" (aman diulang)');
+    const ps = await api('adminMasuk', { kode: 'PSI01', pin: '654321' }).catch(() => null);
+    if (ps) await harusGagal(api('gantiTeksSoal', { t: ps.token, daftar: [x] }), /hanya untuk Admin/, 'psikolog tidak dapat mengubah teks soal');
+    await api('gantiTeksSoal', { t: T, daftar: [{ subtes: 'BIG5-1', no: 1, kolom: 'Teks', cari: 'keceriaanQ', ganti: 'keceriaan' }] });
+  }
+
   console.log(gagal ? '\n' + gagal + ' pemeriksaan GAGAL.' : '\nSemua pemeriksaan lulus.');
   process.exit(gagal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

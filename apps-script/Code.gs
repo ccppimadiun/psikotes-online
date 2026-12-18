@@ -87,7 +87,7 @@ const API_ = {
   layarSesi: layarSesi, layarPeserta: layarPeserta,
   riwayatTaruna: riwayatTaruna, simpanPsikogram: simpanPsikogram, imporPsikogram: imporPsikogram,
   rekapPsikogram: rekapPsikogram, cariTarunaAdmin: cariTarunaAdmin, imporBank: imporBank, diagnosa: diagnosa,
-  unggahGambar: unggahGambar, infoUndangan: infoUndangan, kirimUndangan: kirimUndangan,
+  unggahGambar: unggahGambar, infoUndangan: infoUndangan, kirimUndangan: kirimUndangan, gantiTeksSoal: gantiTeksSoal,
 };
 
 function json_(o) {
@@ -762,6 +762,42 @@ function hapusTes(d) {
       soal: buang('Soal', 'KodeSubtes', subs), norma: buang('Norma', 'KodeTes', [kodeTes]) };
     setProp_('VERSI_BANK', String(Date.now()));
     return n;
+  });
+}
+
+// Perbaikan teks soal per sel (salah ketik): d.daftar = [{subtes, no, contoh, kolom, cari, ganti}].
+// Hanya mengganti potongan `cari` yang persis ada di sel itu; d.coba = true untuk pratinjau tanpa menulis.
+function gantiTeksSoal(d) {
+  adminSaja_(d);
+  const daftar = Array.isArray(d.daftar) ? d.daftar : [];
+  if (!daftar.length || daftar.length > 500) throw new Error('Daftar perbaikan kosong atau terlalu banyak (maks. 500).');
+  const bolehKolom = ['Teks', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  return kunci_(() => {
+    const sh = sh_('Soal');
+    if (sh.getLastRow() < 2) throw new Error('Lembar Soal kosong.');
+    const h = header_(sh), v = sh.getRange(2, 1, sh.getLastRow() - 1, h.length).getValues();
+    const iS = h.indexOf('KodeSubtes'), iN = h.indexOf('No'), iC = h.indexOf('Contoh');
+    const ubah = {}, hasil = [];
+    daftar.forEach((x, k) => {
+      const kolom = String(x.kolom || ''), cari = String(x.cari || ''), ganti = String(x.ganti === undefined ? '' : x.ganti);
+      const iK = h.indexOf(kolom);
+      if (bolehKolom.indexOf(kolom) < 0 || iK < 0 || !cari) { hasil.push({ k: k, status: 'kolom/isi tidak sah' }); return; }
+      const baris = v.findIndex(r => String(r[iS]).trim() === String(x.subtes).trim() &&
+        String(r[iN]).trim() === String(x.no).trim() && ya_(r[iC]) === !!x.contoh);
+      if (baris < 0) { hasil.push({ k: k, status: 'butir tidak ditemukan' }); return; }
+      const kunciSel = baris + ':' + iK;
+      const lama = kunciSel in ubah ? ubah[kunciSel] : String(v[baris][iK]);
+      if (ganti.indexOf(cari) >= 0 && lama.indexOf(ganti) >= 0) { hasil.push({ k: k, status: 'sudah benar' }); return; }
+      if (lama.indexOf(cari) < 0) { hasil.push({ k: k, status: lama.indexOf(ganti) >= 0 && ganti ? 'sudah benar' : 'teks tidak cocok' }); return; }
+      ubah[kunciSel] = lama.split(cari).join(ganti);
+      hasil.push({ k: k, status: 'diganti' });
+    });
+    const n = Object.keys(ubah).length;
+    if (!d.coba && n) {
+      Object.keys(ubah).forEach(s => { const p = s.split(':').map(Number); sh.getRange(p[0] + 2, p[1] + 1).setValue(ubah[s]); });
+      setProp_('VERSI_BANK', String(Date.now()));
+    }
+    return { sel: n, ditulis: !d.coba && n > 0, hasil: hasil };
   });
 }
 
